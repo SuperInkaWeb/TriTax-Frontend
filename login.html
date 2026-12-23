@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Iniciar sesión — TributIA Perú</title>
+  <link rel="stylesheet" href="styles.css?v=20261225">
+  <link rel="stylesheet" href="acceso.css?v=20261225">
+</head>
+<body>
+<main class="acceso">
+  <div class="acceso-caja">
+    <div class="acceso-marca">
+      <span class="sello-acceso" aria-hidden="true">T</span>
+      <div><strong id="producto">TributIA Perú</strong><span>Consultas tributarias con base legal citada</span></div>
+    </div>
+
+    <!-- Iniciar sesión -->
+    <form id="form-entrar" hidden>
+      <h1>Iniciar sesión</h1>
+      <p class="ayuda">Usa el correo y la contraseña de tu cuenta.</p>
+      <p class="mensaje-error" id="error-entrar" role="alert" hidden></p>
+      <div class="campo"><label for="correo">Correo</label><input id="correo" type="email" autocomplete="username" required></div>
+      <div class="campo"><label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="current-password" required></div>
+      <button class="boton-primario" id="boton-entrar" type="submit">Entrar</button>
+      <p class="acceso-pie">¿Olvidaste tu contraseña o no tienes cuenta? Pide un enlace al administrador de tu organización.</p>
+    </form>
+
+    <!-- Primera vez: crear la cuenta de administrador -->
+    <form id="form-configurar" hidden>
+      <h1>Crear la cuenta de administrador</h1>
+      <p class="ayuda">Es la primera vez que se abre el sistema. Esta cuenta podrá crear las cuentas de especialistas y usuarios.</p>
+      <p class="mensaje-error" id="aviso-bd" hidden>La base de datos no está conectada: esta cuenta se borraría al reiniciar el servidor. Revisa DATABASE_URL en Render antes de continuar.</p>
+      <p class="mensaje-error" id="error-configurar" role="alert" hidden></p>
+      <div class="campo" id="campo-clave-acceso" hidden>
+        <label for="clave-acceso">Clave de acceso del sistema</label>
+        <input id="clave-acceso" type="password" autocomplete="off">
+        <small>La CLAVE_ACCESO configurada en Render. Se pide solo esta vez.</small>
+      </div>
+      <div class="campo"><label for="c-nombre">Tu nombre</label><input id="c-nombre" type="text" autocomplete="name" required></div>
+      <div class="campo"><label for="c-correo">Correo</label><input id="c-correo" type="email" autocomplete="username" required></div>
+      <div class="campo"><label for="c-clave">Contraseña</label><input id="c-clave" type="password" autocomplete="new-password" minlength="10" required>
+        <small>Al menos 10 caracteres, con letras y números o símbolos.</small></div>
+      <div class="campo"><label for="c-clave2">Repite la contraseña</label><input id="c-clave2" type="password" autocomplete="new-password" required></div>
+      <button class="boton-primario" id="boton-configurar" type="submit">Crear cuenta y entrar</button>
+    </form>
+  </div>
+</main>
+<script src="config.js?v=20261225"></script>
+<script src="api.js?v=20261225"></script>
+<script src="acceso.js?v=20261225"></script>
+<script>
+tributia.fetch("/api/sesion/estado").then((r) => r.json()).then((d) => {
+  if (d.usuario) { location.replace(destino()); return; }
+  $("producto").textContent = d.producto;
+  if (d.configurado) { $("form-entrar").hidden = false; $("correo").focus(); }
+  else {
+    $("form-configurar").hidden = false;
+    $("aviso-bd").hidden = d.bd_persistente !== false;
+    $("campo-clave-acceso").hidden = !d.requiere_clave_acceso;
+    $("clave-acceso").required = d.requiere_clave_acceso;
+  }
+});
+
+manejar($("form-entrar"), $("boton-entrar"), $("error-entrar"), async () => {
+  const d = await enviar("/api/sesion/entrar", { correo: $("correo").value, clave: $("clave").value });
+  tributia.guardarToken(d.token);
+  location.replace(destino());
+});
+
+manejar($("form-configurar"), $("boton-configurar"), $("error-configurar"), async () => {
+  if ($("c-clave").value !== $("c-clave2").value) throw new Error("Las contraseñas no coinciden.");
+  const d = await enviar("/api/sesion/configurar", { nombre: $("c-nombre").value, correo: $("c-correo").value,
+    clave: $("c-clave").value, clave_acceso: $("clave-acceso").value });
+  tributia.guardarToken(d.token);
+  location.replace("panel.html#usuarios");
+});
+</script>
+</body>
+</html>

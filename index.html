@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TributIA Perú — Asistente tributario con IA</title>
+  <link rel="stylesheet" href="styles.css?v=20261225">
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ============ BARRA LATERAL ============ -->
+  <aside class="lateral" id="lateral" aria-label="Menú">
+    <div class="marca">
+      <span class="sello" aria-hidden="true">T</span>
+      <div>
+        <span class="producto nombre-marca">TributIA Perú</span>
+        <span class="lema">Consultas tributarias con base legal citada</span>
+      </div>
+    </div>
+
+    <button class="boton-nueva" id="nueva" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      Nueva consulta
+    </button>
+
+    <a class="boton-panel" id="boton-panel" href="panel.html" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h7v6H4zM13 5h7v14h-7zM4 13h7v6H4z"/></svg>
+      Volver al panel del especialista
+    </a>
+
+    <nav class="historial" aria-label="Consultas anteriores">
+      <h2 class="titulo-lateral">Consultas anteriores</h2>
+      <ul id="lista-historial"></ul>
+      <p class="vacio" id="historial-vacio">Tus consultas aparecerán aquí. Se guardan solo en este navegador.</p>
+    </nav>
+
+    <section class="calculadora" aria-labelledby="calc-titulo">
+      <h2 class="titulo-lateral" id="calc-titulo">Calculadora rápida</h2>
+      <div class="pestanas" role="tablist">
+        <button role="tab" aria-selected="true" data-calc="igv" type="button">IGV</button>
+        <button role="tab" aria-selected="false" data-calc="uit" type="button">UIT</button>
+      </div>
+
+      <div class="calc-panel" id="calc-igv">
+        <label for="igv-monto">Monto en soles</label>
+        <input id="igv-monto" type="number" min="0" step="0.01" inputmode="decimal" placeholder="1180.00">
+        <label class="interruptor"><input type="checkbox" id="igv-incluye" checked> El monto ya incluye IGV</label>
+        <dl class="ticket" id="igv-resultado">
+          <div><dt>Valor de venta</dt><dd>—</dd></div>
+          <div><dt>IGV</dt><dd>—</dd></div>
+          <div class="total"><dt>Total</dt><dd>—</dd></div>
+        </dl>
+      </div>
+
+      <div class="calc-panel" id="calc-uit" hidden>
+        <label for="uit-cantidad">Cantidad de UIT</label>
+        <input id="uit-cantidad" type="number" min="0" step="0.1" inputmode="decimal" placeholder="7">
+        <dl class="ticket" id="uit-resultado">
+          <div><dt id="uit-ref">UIT</dt><dd>—</dd></div>
+          <div class="total"><dt>Equivale a</dt><dd>—</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <footer class="pie-lateral">
+      <div class="cuenta" id="cuenta" hidden>
+        <span class="cuenta-nombre" id="cuenta-nombre"></span>
+        <div class="enlaces">
+          <a href="panel.html" id="enlace-panel" hidden>Panel del especialista</a>
+          <button type="button" class="enlace-salir" id="salir">Cerrar sesión</button>
+        </div>
+      </div>
+      <div class="estado" id="estado"><span class="punto"></span><span id="estado-texto">Conectando…</span></div>
+      <p class="vigencia" id="vigencia" hidden></p>
+      <div class="enlaces">
+        <a href="fuentes.html" target="_blank">Fuentes y metodología</a>
+        <a href="terminos.html" target="_blank">Términos y privacidad</a>
+      </div>
+    </footer>
+  </aside>
+  <div class="velo" id="velo" hidden></div>
+
+  <!-- ============ ÁREA PRINCIPAL ============ -->
+  <main class="principal">
+    <header class="barra-superior">
+      <button class="boton-icono menu" id="abrir-menu" type="button" aria-label="Abrir menú">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <span class="producto titulo-movil">TributIA Perú</span>
+      <a class="enlace-panel-movil" id="panel-movil" href="panel.html" hidden>Panel</a>
+    </header>
+
+    <div class="conversacion" id="conversacion">
+      <section class="bienvenida" id="bienvenida">
+        <h1>Consultas tributarias con base legal citada</h1>
+        <p class="bajada">Cada respuesta indica la norma, la jurisprudencia o la orientación de SUNAT en que se basa, con enlace a la fuente oficial y su fecha de consulta.</p>
+
+        <div class="temas">
+          <div class="tema">
+            <h2>Infracciones y sanciones</h2>
+            <button class="sugerencia" type="button">¿Cuándo se configura la infracción del numeral 1 del artículo 176 del Código Tributario?</button>
+            <button class="sugerencia" type="button">¿Cómo se aplica el régimen de gradualidad a una multa por no declarar?</button>
+          </div>
+          <div class="tema">
+            <h2>IGV y crédito fiscal</h2>
+            <button class="sugerencia" type="button">¿Qué requisitos sustanciales y formales exige el crédito fiscal del IGV?</button>
+            <button class="sugerencia" type="button">Si vendo a S/ 1,180 con IGV incluido, ¿cuánto es el IGV?</button>
+          </div>
+          <div class="tema">
+            <h2>Impuesto a la Renta</h2>
+            <button class="sugerencia" type="button">¿Qué gastos son deducibles según el principio de causalidad?</button>
+            <button class="sugerencia" type="button">¿Cuánto es 7 UIT en soles este año?</button>
+          </div>
+          <div class="tema">
+            <h2>Regímenes tributarios</h2>
+            <button class="sugerencia" type="button">Diferencias entre el Nuevo RUS, RER, MYPE Tributario y Régimen General</button>
+            <button class="sugerencia" type="button">¿Qué requisitos hay para acogerse al Régimen MYPE Tributario?</button>
+          </div>
+          <div class="tema">
+            <h2>Comprobantes electrónicos</h2>
+            <button class="sugerencia" type="button">¿Cuándo corresponde emitir factura y cuándo boleta de venta?</button>
+            <button class="sugerencia" type="button">¿En qué casos se emite una nota de crédito electrónica?</button>
+          </div>
+          <div class="tema">
+            <h2>Procedimiento contencioso</h2>
+            <button class="sugerencia" type="button">¿Cuál es el plazo para interponer un recurso de reclamación?</button>
+            <button class="sugerencia" type="button">¿Cuándo procede la apelación ante el Tribunal Fiscal?</button>
+          </div>
+        </div>
+      </section>
+      <div class="mensajes" id="mensajes"></div>
+    </div>
+
+    <div class="redactor">
+      <div class="modos" role="radiogroup" aria-label="Tipo de respuesta">
+        <span class="modos-etiqueta">Respuesta para</span>
+        <button type="button" role="radio" data-modo="profesional" aria-checked="true">Profesional</button>
+        <button type="button" role="radio" data-modo="contribuyente" aria-checked="false">Contribuyente</button>
+      </div>
+      <form id="formulario" class="caja-redactor">
+        <label for="entrada" class="solo-lector">Escribe tu consulta tributaria</label>
+        <textarea id="entrada" rows="1" maxlength="4000" placeholder="Escribe tu consulta tributaria…" autocomplete="off"></textarea>
+        <button type="submit" class="boton-enviar" id="enviar" aria-label="Enviar consulta">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+        </button>
+        <button type="button" class="boton-enviar detener" id="detener" aria-label="Detener respuesta" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
+        </button>
+      </form>
+      <p class="aviso">Información orientativa generada por IA. No reemplaza a SUNAT ni a un contador. Nunca compartas tu Clave SOL.</p>
+    </div>
+  </main>
+</div>
+
+<!-- Aceptación de términos -->
+<div id="modal" class="modal" hidden>
+  <div class="modal-caja" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+    <span class="sello grande" aria-hidden="true">T</span>
+    <h2 id="modal-titulo">Antes de empezar</h2>
+    <p><strong class="producto">TributIA Perú</strong> es una tecnología basada en un agente de inteligencia artificial,
+      <span class="texto-motor" data-ollama="construida sobre un modelo de lenguaje de código abierto que adaptamos y mejoramos para el sistema tributario peruano."
+        data-claude="que usa Claude, un modelo de lenguaje de Anthropic, integrado con nuestro sistema propio de búsqueda en fuentes oficiales, instrucciones especializadas y herramientas de cálculo.">construida sobre un modelo de lenguaje de código abierto que adaptamos y mejoramos para el sistema tributario peruano.</span></p>
+    <ul>
+      <li>No es SUNAT ni está afiliado a ninguna entidad del Estado.</li>
+      <li>Sus respuestas son orientativas y pueden contener errores: verifica antes de decidir.</li>
+      <li>No escribas tu Clave SOL, contraseñas ni datos personales sensibles.</li>
+    </ul>
+    <label class="check"><input type="checkbox" id="acepto"> <span>Leí y acepto los <a href="terminos.html" target="_blank">Términos y Condiciones y la Política de Privacidad</a>.</span></label>
+    <button id="continuar" class="boton-principal" type="button" disabled>Aceptar y continuar</button>
+  </div>
+</div>
+
+<script src="config.js?v=20261225"></script>
+<script src="api.js?v=20261225"></script>
+<script src="app.js?v=20261225"></script>
+</body>
+</html>

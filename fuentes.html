@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fuentes y metodología — TributIA Perú</title>
+  <link rel="stylesheet" href="styles.css?v=20261225">
+  <style>
+    .pagina { max-width: 46rem; margin: 0 auto; padding: 32px 20px 64px; line-height: 1.65; }
+    .pagina h1 { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); line-height: 1.15; letter-spacing: -0.02em; margin: 18px 0 8px; }
+    .pagina h2 { font-family: var(--serif); font-size: 21px; margin: 36px 0 10px; }
+    .pagina .bajada { margin-bottom: 8px; }
+    .vigente { font-size: 14px; color: var(--texto-2); }
+    table.sitios { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-top: 8px; }
+    .sitios th, .sitios td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+    .sitios th { font-size: 13px; color: var(--texto-2); font-weight: 600; border-bottom-color: var(--texto-2); }
+    .sitios td.num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+    .sitios .url { display: block; font-size: 12.5px; color: var(--texto-2); overflow-wrap: anywhere; }
+    .jerarquia { padding-left: 22px; }
+    .jerarquia li { margin: 6px 0; }
+    .pasos li { margin: 8px 0; }
+  </style>
+</head>
+<body>
+<main class="pagina">
+  <a href="index.html">Volver al asistente</a>
+  <h1>Fuentes y metodología</h1>
+  <p class="bajada">Cómo obtiene <span class="producto">TributIA Perú</span> la información con la que responde y cómo decide qué fuente pesa más.</p>
+  <p class="vigente" id="vigente">Consultando el estado de la base…</p>
+
+  <h2>Fuentes consultadas</h2>
+  <table class="sitios">
+    <thead><tr><th>Fuente</th><th>Qué se guarda</th><th style="text-align:right">Páginas</th></tr></thead>
+    <tbody id="tabla-sitios"><tr><td colspan="3">Cargando…</td></tr></tbody>
+  </table>
+
+  <h2>Cómo se construye la base</h2>
+  <ol class="pasos">
+    <li><strong>Recolección.</strong> Un robot visita las fuentes públicas de la tabla. Respeta las reglas que cada sitio publica para robots (robots.txt), espera entre páginas para no sobrecargar los servidores y no entra a zonas que requieren clave.</li>
+    <li><strong>Filtro temático.</strong> En los sitios de contenido variado, como diarios o portales institucionales, solo se guardan las páginas que tratan temas tributarios.</li>
+    <li><strong>Indexación.</strong> Los textos se dividen en fragmentos y se registra la fecha en que se consultó cada fuente.</li>
+    <li><strong>Respuesta.</strong> Para cada consulta, el agente selecciona los fragmentos más pertinentes, redacta la respuesta con <span class="texto-motor" data-ollama="un modelo de lenguaje propio" data-claude="Claude, un modelo de lenguaje de Anthropic">un modelo de lenguaje propio</span> y cita cada fragmento usado con un número que enlaza a la fuente original.</li>
+  </ol>
+
+  <h2>Jerarquía de las fuentes</h2>
+  <p>Cuando varias fuentes tratan el mismo tema, el agente da prioridad en este orden y avisa si encuentra contradicciones:</p>
+  <ol class="jerarquia">
+    <li><span class="tipo tipo-norma">Norma legal</span> Leyes, decretos y resoluciones publicados oficialmente.</li>
+    <li><span class="tipo tipo-juris">Jurisprudencia</span> Resoluciones y acuerdos del Tribunal Fiscal.</li>
+    <li><span class="tipo">Documento propio</span> Documentos cargados y revisados por el equipo.</li>
+    <li><span class="tipo">Orientación SUNAT</span> Guías y explicaciones publicadas por SUNAT.</li>
+    <li><span class="tipo">Congreso</span> Información del Congreso de la República.</li>
+    <li><span class="tipo">SBS</span> Información de la Superintendencia de Banca, Seguros y AFP.</li>
+    <li><span class="tipo tipo-noticia">Noticia</span> Notas de prensa: sirven de contexto, no de sustento legal.</li>
+  </ol>
+
+  <h2>Límites</h2>
+  <p>El agente solo conoce lo que está en su base a la fecha de actualización indicada arriba. Puede omitir normas recientes o cometer errores de interpretación. Sus respuestas son orientativas, no constituyen asesoría legal ni contable y deben verificarse en las fuentes oficiales citadas. Si encuentras un error, usa el botón «Reportar error» debajo de la respuesta.</p>
+</main>
+<script src="config.js?v=20261225"></script>
+<script src="api.js?v=20261225"></script>
+<script>
+  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  tributia.fetch("/api/estado").then((r) => r.json()).then((d) => {
+    document.querySelectorAll(".producto").forEach((e) => (e.textContent = d.producto));
+    document.title = `Fuentes y metodología — ${d.producto}`;
+    document.querySelectorAll(".texto-motor").forEach((e) => (e.textContent = e.dataset[d.proveedor === "claude" ? "claude" : "ollama"]));
+  }).catch(() => {});
+  tributia.fetch("/api/fuentes").then((r) => r.json()).then((d) => {
+    document.getElementById("vigente").textContent = d.actualizado
+      ? `Base actualizada al ${d.actualizado}: ${d.total_paginas} documentos y ${d.fragmentos.toLocaleString("es-PE")} fragmentos.`
+      : "La base aún no se ha creado.";
+    document.getElementById("tabla-sitios").innerHTML = d.sitios.map((s) => `<tr>
+      <td>${esc(s.nombre)}${s.inicio ? `<span class="url">${esc(s.inicio)}</span>` : ""}</td>
+      <td>${s.nombre === "Documentos propios" ? "Documentos cargados por el equipo" : s.filtra_tema ? "Solo páginas con temas tributarios" : "Todas las páginas públicas"}</td>
+      <td class="num">${s.paginas}</td></tr>`).join("");
+  }).catch(() => {
+    document.getElementById("vigente").textContent = "No se pudo consultar la base. Revisa que el agente esté encendido.";
+    document.getElementById("tabla-sitios").innerHTML = "";
+  });
+</script>
+</body>
+</html>

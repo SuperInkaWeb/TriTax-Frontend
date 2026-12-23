@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel del especialista — TributIA Perú</title>
+  <link rel="stylesheet" href="styles.css?v=20261225">
+  <link rel="stylesheet" href="acceso.css?v=20261225">
+  <link rel="stylesheet" href="panel.css?v=20261225">
+</head>
+<body class="panel">
+<header class="panel-cabecera">
+  <div class="acceso-marca">
+    <span class="sello-acceso" aria-hidden="true">T</span>
+    <div><strong>Panel del especialista</strong><span id="quien"></span></div>
+  </div>
+  <nav class="panel-pestanas" aria-label="Secciones">
+    <a href="#fuentes" data-seccion="fuentes">Fuentes</a>
+    <a href="#evaluar" data-seccion="evaluar">Evaluar respuestas <span class="contador" id="contador-pend" hidden></span></a>
+    <a href="#avance" data-seccion="avance">Avance del modelo</a>
+    <a href="#reportes" data-seccion="reportes">Reportes de usuarios</a>
+    <a href="#usuarios" data-seccion="usuarios" data-solo-admin hidden>Usuarios</a>
+  </nav>
+  <div class="panel-acciones">
+    <a href="index.html">Ir al chat</a>
+    <button type="button" class="enlace-boton" id="salir">Cerrar sesión</button>
+  </div>
+</header>
+
+<main class="panel-cuerpo">
+
+  <!-- ================= FUENTES ================= -->
+  <section id="sec-fuentes" data-panel="fuentes" hidden>
+    <h1>Fuentes de la memoria</h1>
+    <p class="intro">Lo que agregues aquí entra de inmediato a la memoria del agente y se cita en sus respuestas, con el tipo de fuente que elijas.</p>
+
+    <div class="dos-columnas">
+      <form class="tarjeta" id="form-enlace">
+        <h2>Agregar un enlace</h2>
+        <p class="mensaje-error" id="error-enlace" role="alert" hidden></p>
+        <p class="mensaje-ok" id="ok-enlace" role="status" hidden></p>
+        <div class="campo"><label for="e-url">Dirección (página web o PDF público)</label>
+          <input id="e-url" type="url" placeholder="https://www.sunat.gob.pe/legislacion/…" required></div>
+        <div class="campo"><label for="e-titulo">Título <small>(opcional; si lo dejas vacío se toma de la página)</small></label>
+          <input id="e-titulo" type="text" maxlength="300"></div>
+        <div class="fila-campos">
+          <div class="campo"><label for="e-tipo">Tipo de fuente</label><select id="e-tipo" class="selector-tipo" required></select></div>
+          <div class="campo"><label for="e-fecha">Fecha de la norma <small>(opcional)</small></label><input id="e-fecha" type="date"></div>
+        </div>
+        <div class="campo"><label for="e-nota">Nota interna <small>(opcional)</small></label><input id="e-nota" type="text" maxlength="1000"></div>
+        <button class="boton-primario" id="b-enlace" type="submit">Leer y agregar</button>
+      </form>
+
+      <form class="tarjeta" id="form-archivo">
+        <h2>Subir un archivo</h2>
+        <p class="mensaje-error" id="error-archivo" role="alert" hidden></p>
+        <p class="mensaje-ok" id="ok-archivo" role="status" hidden></p>
+        <div class="campo"><label for="a-archivo">Archivo <small>(PDF, Word .docx, TXT, MD o HTML; hasta 15 MB)</small></label>
+          <input id="a-archivo" type="file" accept=".pdf,.docx,.txt,.md,.html,.htm" required></div>
+        <div class="campo"><label for="a-titulo">Título <small>(opcional)</small></label><input id="a-titulo" type="text" maxlength="300"></div>
+        <div class="fila-campos">
+          <div class="campo"><label for="a-tipo">Tipo de fuente</label><select id="a-tipo" class="selector-tipo" required></select></div>
+          <div class="campo"><label for="a-fecha">Fecha de la norma <small>(opcional)</small></label><input id="a-fecha" type="date"></div>
+        </div>
+        <div class="campo"><label for="a-nota">Nota interna <small>(opcional)</small></label><input id="a-nota" type="text" maxlength="1000"></div>
+        <button class="boton-primario" id="b-archivo" type="submit">Subir y agregar</button>
+      </form>
+    </div>
+
+    <h2 class="subtitulo">Fuentes agregadas por especialistas</h2>
+    <div class="tabla-envoltura">
+      <table class="tabla-panel">
+        <thead><tr><th>Título</th><th>Tipo</th><th>Origen</th><th>Fragmentos</th><th>Subida por</th><th>Fecha</th><th>Estado</th><th></th></tr></thead>
+        <tbody id="lista-fuentes"></tbody>
+      </table>
+    </div>
+    <p class="vacio-panel" id="fuentes-vacio" hidden>Todavía no hay fuentes agregadas por especialistas.</p>
+  </section>
+
+  <!-- ================= EVALUAR ================= -->
+  <section id="sec-evaluar" data-panel="evaluar" hidden>
+    <h1>Evaluar respuestas</h1>
+    <p class="intro">Cada consulta de los usuarios se responde con dos modelos: Claude y nuestro modelo propio. Los ves como <b>Respuesta A</b> y <b>Respuesta B</b>, en orden al azar, sin saber cuál es cuál. Al guardar se revela.</p>
+    <p class="aviso" id="aviso-comparacion" hidden>La comparación está apagada: falta configurar el modelo propio en la nube (MODELO_PROPIO_URL y MODELO_PROPIO_NOMBRE). Las consultas nuevas tendrán solo la respuesta de Claude.</p>
+
+    <div class="evaluar">
+      <aside class="cola">
+        <h2>Pendientes</h2>
+        <ul id="lista-pendientes"></ul>
+        <p class="vacio-panel" id="pendientes-vacio" hidden>No hay consultas pendientes. Las nuevas aparecen cuando los usuarios preguntan.</p>
+      </aside>
+
+      <div class="caso" id="caso" hidden>
+        <div class="pregunta-caso">
+          <span class="etiqueta" id="caso-modo"></span>
+          <h2 id="caso-pregunta"></h2>
+          <details id="caso-contexto-caja" hidden><summary>Conversación previa</summary><div id="caso-contexto"></div></details>
+          <details><summary>Fuentes que recibieron ambos modelos</summary><ol id="caso-fuentes"></ol></details>
+        </div>
+        <form id="form-evaluar">
+          <div class="dos-respuestas">
+            <div class="respuesta-caso" data-lado="a">
+              <h3>Respuesta A <span class="revelado" id="rev-a"></span></h3>
+              <div class="texto-respuesta" id="texto-a"></div>
+              <fieldset><legend>¿Es correcta?</legend>
+                <label><input type="radio" name="calif_a" value="correcta" required> Correcta</label>
+                <label><input type="radio" name="calif_a" value="parcial"> Parcial</label>
+                <label><input type="radio" name="calif_a" value="incorrecta"> Incorrecta</label>
+              </fieldset>
+              <label class="casilla"><input type="checkbox" name="cita_a"> Cita bien la base legal</label>
+            </div>
+            <div class="respuesta-caso" data-lado="b">
+              <h3>Respuesta B <span class="revelado" id="rev-b"></span></h3>
+              <div class="texto-respuesta" id="texto-b"></div>
+              <fieldset><legend>¿Es correcta?</legend>
+                <label><input type="radio" name="calif_b" value="correcta" required> Correcta</label>
+                <label><input type="radio" name="calif_b" value="parcial"> Parcial</label>
+                <label><input type="radio" name="calif_b" value="incorrecta"> Incorrecta</label>
+              </fieldset>
+              <label class="casilla"><input type="checkbox" name="cita_b"> Cita bien la base legal</label>
+            </div>
+          </div>
+          <fieldset class="preferida"><legend>¿Cuál entregarías a un cliente?</legend>
+            <label><input type="radio" name="preferida" value="a" required> Respuesta A</label>
+            <label><input type="radio" name="preferida" value="b"> Respuesta B</label>
+            <label><input type="radio" name="preferida" value="empate"> Igual de buenas o malas</label>
+          </fieldset>
+          <div class="campo"><label for="ev-nota">Comentario <small>(opcional: qué falla o qué falta)</small></label>
+            <textarea id="ev-nota" rows="2" maxlength="2000"></textarea></div>
+          <div class="campo"><label for="ev-correccion">Respuesta correcta redactada por ti <small>(opcional)</small></label>
+            <textarea id="ev-correccion" rows="5" maxlength="20000"></textarea>
+            <small>Se usa para reentrenar nuestro modelo. Escríbela con tus propias palabras: <b>no copies la respuesta de Claude</b>, porque sus términos prohíben usarla para entrenar otros modelos.</small></div>
+          <p class="mensaje-error" id="error-evaluar" role="alert" hidden></p>
+          <div class="acciones-caso">
+            <button class="boton-primario boton-auto" id="b-evaluar" type="submit">Guardar evaluación</button>
+            <button class="boton-secundario" id="b-siguiente" type="button" hidden>Siguiente consulta</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= AVANCE ================= -->
+  <section id="sec-avance" data-panel="avance" hidden>
+    <h1>Avance del modelo propio</h1>
+    <p class="intro">Puntaje = 100 si todas las respuestas son correctas (una parcial vale la mitad). Cada vez que se reentrena el modelo se cambia su <b>versión</b>, y aquí se ve si mejoró y cuánto le falta para alcanzar a Claude.</p>
+    <div class="cifras" id="cifras"></div>
+    <div id="versiones"></div>
+    <p class="vacio-panel" id="avance-vacio" hidden>Aún no hay evaluaciones. Cuando los especialistas evalúen respuestas, aquí aparecerá la comparación.</p>
+    <h2 class="subtitulo">Evaluaciones por especialista</h2>
+    <ul class="lista-simple" id="por-especialista"></ul>
+    <div class="exportar" data-solo-admin hidden>
+      <h2 class="subtitulo">Datos para reentrenar</h2>
+      <p>Descarga los ejemplos validados: correcciones escritas por especialistas y respuestas del modelo propio calificadas como correctas. <b>Nunca incluye respuestas de Claude.</b> Ese archivo sirve para el cuaderno de entrenamiento de Google Colab.</p>
+      <button type="button" class="boton-secundario" id="b-exportar">Descargar ejemplos_validados.jsonl</button>
+    </div>
+  </section>
+
+  <!-- ================= REPORTES ================= -->
+  <section id="sec-reportes" data-panel="reportes" hidden>
+    <h1>Reportes de usuarios</h1>
+    <p class="intro">Respuestas que los usuarios marcaron como incorrectas desde el chat.</p>
+    <div id="lista-reportes"></div>
+    <p class="vacio-panel" id="reportes-vacio" hidden>No hay reportes.</p>
+  </section>
+
+  <!-- ================= USUARIOS ================= -->
+  <section id="sec-usuarios" data-panel="usuarios" hidden>
+    <h1>Usuarios</h1>
+    <p class="intro">Crea una cuenta y envía el enlace de activación a la persona: ella elige su propia contraseña. El enlace vence en 72 horas.</p>
+    <form class="tarjeta fila-formulario" id="form-usuario">
+      <div class="campo"><label for="u-nombre">Nombre</label><input id="u-nombre" type="text" maxlength="120" required></div>
+      <div class="campo"><label for="u-correo">Correo</label><input id="u-correo" type="email" required></div>
+      <div class="campo"><label for="u-rol">Rol</label>
+        <select id="u-rol"><option value="usuario">Usuario (solo chat)</option><option value="especialista">Especialista</option><option value="administrador">Administrador</option></select></div>
+      <button class="boton-primario boton-auto" id="b-usuario" type="submit">Crear cuenta</button>
+    </form>
+    <p class="mensaje-error" id="error-usuario" role="alert" hidden></p>
+    <div class="enlace-generado" id="enlace-generado" hidden>
+      <p id="enlace-texto"></p>
+      <div class="copiar"><input id="enlace-valor" type="text" readonly><button type="button" class="boton-secundario" id="b-copiar">Copiar enlace</button></div>
+      <small>Envíalo por un canal privado (correo o mensaje directo). Quien tenga el enlace puede activar la cuenta.</small>
+    </div>
+    <div class="tabla-envoltura">
+      <table class="tabla-panel">
+        <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th><th>Último acceso</th><th></th></tr></thead>
+        <tbody id="lista-usuarios"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script src="config.js?v=20261225"></script>
+<script src="api.js?v=20261225"></script>
+<script src="panel.js?v=20261225"></script>
+</body>
+</html>
