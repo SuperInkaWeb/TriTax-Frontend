@@ -1,4 +1,4 @@
-// Panel del especialista: fuentes, evaluación a ciegas, avance del modelo, reportes y usuarios
+// Panel del especialista: fuentes, PDT 621/617, evaluación a ciegas, avance del modelo, reportes y usuarios
 const $ = (id) => document.getElementById(id);
 let yo = null;
 
@@ -34,12 +34,17 @@ function mostrar(el, texto) { el.textContent = texto; el.hidden = !texto; }
 
 // ---------------- Navegación ----------------
 const cargadores = {};
+const esRevisor = () => yo?.rol === "revisor";
+const preparaPDT = () => ["especialista", "administrador"].includes(yo?.rol);
+const revisaPDT = () => ["revisor", "administrador"].includes(yo?.rol);
 function ir() {
-  let sec = location.hash.slice(1) || "fuentes";
+  const [base, sub] = location.hash.slice(1).split("/");
+  let sec = base || (esRevisor() ? "pdt" : "fuentes");
   if (sec === "usuarios" && yo?.rol !== "administrador") sec = "fuentes";
+  if (esRevisor()) sec = "pdt";
   document.querySelectorAll("[data-panel]").forEach((s) => (s.hidden = s.dataset.panel !== sec));
   document.querySelectorAll("[data-seccion]").forEach((a) => a.setAttribute("aria-current", a.dataset.seccion === sec ? "page" : "false"));
-  cargadores[sec]?.();
+  cargadores[sec]?.(sub);
 }
 window.addEventListener("hashchange", ir);
 
@@ -115,6 +120,269 @@ $("form-archivo").addEventListener("submit", async (e) => {
     cargadores.fuentes();
   } catch (err) { mostrar($("error-archivo"), err.message); }
   finally { $("b-archivo").disabled = false; $("b-archivo").textContent = "Subir y agregar"; }
+});
+
+// ---------------- PDT 621 y 617 ----------------
+const soles = (n) => (n === null || n === undefined || n === "") ? "—"
+  : Number(n).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const COEFICIENTES = new Set(["173", "380", "315"]);
+const NIVEL = { bloquea: "Bloquea", revisar: "Revisar", info: "Informativa" };
+const EFECTO = { espera: "No entra hasta decidir", excluye: "Sale del cálculo salvo que decidas incluirla", suma: "Entra al cálculo" };
+const BOTON_DECISION = { incluir: "Incluir en el cálculo", excluir: "Excluir", conforme: "Conforme" };
+const ESTADO_CLASE = { borrador: "", en_revision: "estado-revision", observada: "estado-observada", aprobada: "estado-aprobada", reemplazada: "estado-reemplazada" };
+let pdtActual = null;
+let pdtFiltro = "pendientes";
+
+function contarPDT(lista) {
+  const n = lista.filter((d) => (revisaPDT() ? d.estado === "en_revision" : d.estado === "observada")).length;
+  $("contador-pdt").textContent = n;
+  $("contador-pdt").hidden = !n;
+}
+async function descargar(url, nombre) {
+  const r = await tributia.fetch(url);
+  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.detail || "No se pudo descargar el archivo."); return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await r.blob());
+  a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+cargadores.pdt = async (sub) => {
+  if (sub) { $("pdt-inicio").hidden = true; $("pdt-detalle").hidden = false; return abrirPDT(Number(sub)); }
+  pdtActual = null;
+  $("pdt-inicio").hidden = false; $("pdt-detalle").hidden = true;
+  const d = await api("/api/pdt/declaraciones");
+  contarPDT(d.declaraciones);
+  $("pdt-vacio").hidden = d.declaraciones.length > 0;
+  $("lista-pdt").innerHTML = d.declaraciones.map((x) => `
+    <tr class="${x.estado === "reemplazada" ? "retirada" : ""}">
+      <td><a href="#pdt/${x.id}">${esc(x.razon_social || "Sin razón social")}</a><br><small>RUC ${esc(x.ruc)}</small></td>
+      <td>${esc(x.periodo)}</td><td>${x.version}<br><small>${esc(x.tipo_declaracion)}</small></td>
+      <td><span class="estado ${ESTADO_CLASE[x.estado] || ""}">${esc(x.estado_nombre)}</span></td>
+      <td>${x.pendientes ? `<b>${x.pendientes}</b>${x.bloqueantes ? ` <small>(${x.bloqueantes} bloquean)</small>` : ""}` : "—"}</td>
+      <td class="num">${soles(x.resumen.igv_a_pagar)}</td><td class="num">${soles(x.resumen.renta_a_pagar)}</td>
+      <td class="num">${soles(x.resumen.f617_a_pagar)}</td>
+      <td>${esc(x.preparado_nombre || "—")}</td><td>${fecha(x.actualizado)}</td>
+    </tr>`).join("");
+};
+
+document.querySelectorAll("[data-plantilla]").forEach((b) => b.addEventListener("click", () =>
+  descargar(`/api/pdt/plantilla?tipo=${b.dataset.plantilla}`,
+    b.dataset.plantilla === "vacia" ? "Plantilla_PT_621_617.xlsx" : "Ejemplo_llenado_621_y_617.xlsx")));
+
+// Saldos que deja el mes anterior aprobado (para que el especialista sepa qué se usará)
+async function consultarAnterior() {
+  const ruc = $("p-ruc").value.trim(), per = $("p-periodo").value;
+  if (!/^\d{11}$/.test(ruc) || !per) { $("p-anterior").hidden = true; return; }
+  try {
+    const d = await api(`/api/pdt/anterior?ruc=${ruc}&periodo=${per}`);
+    if (!d.periodo) { mostrar($("p-anterior"), "No hay un 621 aprobado del mes anterior en TributIA: completa los saldos si corresponde."); return; }
+    const a = d.arrastre;
+    mostrar($("p-anterior"), `El 621 aprobado de ${d.periodo} (versión ${d.version}) deja: saldo a favor de IGV ${soles(a.saldo_igv)}, ` +
+      `percepciones ${soles(a.percepciones)}, retenciones ${soles(a.retenciones)}, saldo de Renta ${soles(a.saldo_renta)} e ITAN ${soles(a.itan)}. ` +
+      "Si dejas esas casillas vacías se usan estos montos.");
+  } catch { $("p-anterior").hidden = true; }
+}
+$("p-ruc").addEventListener("change", consultarAnterior);
+$("p-periodo").addEventListener("change", consultarAnterior);
+
+$("form-pdt").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  mostrar($("error-pdt"), "");
+  const archivos = [...$("p-archivos").files];
+  if (!archivos.length) return;
+  if (archivos.length > 6) { mostrar($("error-pdt"), "Sube como máximo 6 archivos."); return; }
+  const pesado = archivos.find((a) => a.size > 15 * 1024 * 1024);
+  if (pesado) { mostrar($("error-pdt"), `«${pesado.name}» pesa más de 15 MB.`); return; }
+  const parametros = {};
+  document.querySelectorAll("#p-datos [data-param]").forEach((i) => { if (i.value.trim()) parametros[i.dataset.param] = i.value.trim(); });
+  if ($("p-suspension").checked) parametros.suspension = true;
+  const datos = { ruc: $("p-ruc").value.trim(), razon_social: $("p-razon").value.trim(), periodo: $("p-periodo").value,
+    regimen: $("p-regimen").value, tipo_declaracion: $("p-tipo").value, parametros };
+  const fd = new FormData();
+  archivos.forEach((a) => fd.append("archivos", a));
+  fd.append("datos", JSON.stringify(datos));
+  $("b-pdt").disabled = true; $("b-pdt").textContent = "Leyendo y calculando…";
+  try {
+    const d = await api("/api/pdt/declaraciones", { method: "POST", body: fd });
+    $("form-pdt").reset(); $("p-anterior").hidden = true;
+    location.hash = `#pdt/${d.id}`;
+  } catch (err) { mostrar($("error-pdt"), err.message); }
+  finally { $("b-pdt").disabled = false; $("b-pdt").textContent = "Calcular 621 y 617"; }
+});
+
+async function abrirPDT(id) {
+  try { pdtActual = await api(`/api/pdt/declaraciones/${id}`); }
+  catch (err) { $("pdt-detalle").innerHTML = `<p class="mensaje-error">${esc(err.message)}</p><p><a href="#pdt">Volver a las declaraciones</a></p>`; return; }
+  pintarPDT();
+}
+
+function pintarPDT() {
+  const d = pdtActual, r = d.resultado, res = r.resumen;
+  const editable = preparaPDT() && ["borrador", "observada"].includes(d.estado);
+  const puedeRevisar = revisaPDT() && d.estado === "en_revision" && d.preparado_por !== yo.id;
+  const alertas = r.alertas.filter((a) => pdtFiltro === "todas" || (a.nivel !== "info" && !a.decision));
+  const saldoIgv = res.saldo_a_favor_igv > 0;
+  $("pdt-detalle").innerHTML = `
+    <p><a href="#pdt">← Todas las declaraciones</a></p>
+    <header class="pdt-cabecera">
+      <div>
+        <h1>${esc(d.razon_social || "Contribuyente")} <small>RUC ${esc(d.ruc)}</small></h1>
+        <p class="pdt-meta"><span class="estado ${ESTADO_CLASE[d.estado] || ""}">${esc(d.estado_nombre)}</span>
+          Periodo <b>${esc(d.periodo)}</b> · Versión ${d.version} · ${esc(d.tipo_declaracion)} · Régimen ${esc(r.regimen)}
+          · Preparó ${esc(d.preparado_nombre || "—")}${d.revisado_nombre ? ` · Revisó ${esc(d.revisado_nombre)}` : ""}</p>
+      </div>
+      <div class="pdt-botones">
+        <button type="button" class="boton-secundario" id="b-pdt-excel">Descargar Excel</button>
+        ${editable ? `<button type="button" class="boton-primario boton-auto" id="b-pdt-enviar" ${r.pendientes ? "disabled" : ""}>Enviar a revisión</button>` : ""}
+      </div>
+    </header>
+    ${editable && r.pendientes ? `<p class="aviso">Faltan decidir <b>${r.pendientes}</b> alerta(s) antes de enviar a revisión${r.bloqueantes ? `; ${r.bloqueantes} detienen una cifra` : ""}.</p>` : ""}
+    ${d.estado === "observada" && d.nota_revision ? `<p class="aviso"><b>Observación del revisor:</b> ${esc(d.nota_revision)}</p>` : ""}
+    ${d.estado === "aprobada" ? `<p class="aviso aviso-ok">Aprobada el ${fecha(d.aprobado_en)} por ${esc(d.revisado_nombre)}${d.nota_revision ? `: ${esc(d.nota_revision)}` : "."} Ya no se puede modificar; una corrección se sube como versión nueva.</p>` : ""}
+    ${d.estado === "reemplazada" ? `<p class="aviso">Esta versión fue reemplazada por otra más reciente del mismo periodo.</p>` : ""}
+    ${puedeRevisar ? `
+      <div class="tarjeta revision">
+        <h2>Revisión</h2>
+        <div class="campo"><label for="rev-comentario">Comentario <small>(obligatorio para observar)</small></label><textarea id="rev-comentario" rows="2" maxlength="2000"></textarea></div>
+        <p class="mensaje-error" id="error-revision" role="alert" hidden></p>
+        <div class="acciones-caso"><button type="button" class="boton-primario boton-auto" id="b-aprobar">Aprobar</button>
+          <button type="button" class="boton-secundario" id="b-observar">Observar y devolver</button></div>
+      </div>` : ""}
+    ${revisaPDT() && d.estado === "en_revision" && d.preparado_por === yo.id ? `<p class="aviso">Tú preparaste esta declaración: debe aprobarla otra persona.</p>` : ""}
+
+    <div class="cifras">
+      <div class="cifra-panel"><strong>${soles(saldoIgv ? res.saldo_a_favor_igv : res.igv_a_pagar)}</strong><span>${saldoIgv ? "Saldo a favor de IGV" : "IGV a pagar (189)"}</span></div>
+      <div class="cifra-panel"><strong>${soles(res.renta_a_pagar)}</strong><span>Renta a pagar (307)</span></div>
+      <div class="cifra-panel"><strong>${soles(res.f617_a_pagar)}</strong><span>617 a pagar</span></div>
+      <div class="cifra-panel"><strong>${r.pendientes}</strong><span>Alertas por decidir</span></div>
+    </div>
+    ${d.avisos.length ? `<details class="pdt-avisos"><summary>Lo que se leyó de los archivos</summary><ul>${d.avisos.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></details>` : ""}
+
+    <h2 class="subtitulo">Alertas</h2>
+    <div class="filtro-alertas" role="group" aria-label="Filtro de alertas">
+      <button type="button" data-filtro="pendientes" aria-pressed="${pdtFiltro === "pendientes"}">Por decidir (${r.pendientes})</button>
+      <button type="button" data-filtro="todas" aria-pressed="${pdtFiltro === "todas"}">Todas (${r.alertas.length})</button>
+    </div>
+    <div id="lista-alertas">${alertas.map((a) => tarjetaAlerta(a, editable)).join("") ||
+      `<p class="vacio-panel">${r.alertas.length ? "No quedan alertas por decidir." : "Sin alertas: todas las cifras pasaron las validaciones."}</p>`}</div>
+
+    <h2 class="subtitulo">Formulario 621</h2>
+    ${tabla621(r.filas_621)}
+
+    <h2 class="subtitulo">Formulario 617</h2>
+    ${tabla617(r.formulario_617)}
+
+    ${r.cuadres.length ? `<h2 class="subtitulo">Cuadre con el PDT presentado</h2>
+      <div class="tabla-envoltura"><table class="tabla-panel"><thead><tr><th>Concepto</th><th class="num">Calculado</th><th class="num">Presentado</th><th class="num">Diferencia</th></tr></thead>
+      <tbody>${r.cuadres.map((c) => `<tr><td>${esc(c.concepto)}</td><td class="num">${soles(c.calculado)}</td><td class="num">${soles(c.presentado)}</td>
+        <td class="num ${Math.abs(c.diferencia) > 1 ? "diferencia" : ""}">${soles(c.diferencia)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+
+    <h2 class="subtitulo">Pasa al mes siguiente</h2>
+    <ul class="lista-simple">
+      <li>Saldo a favor de IGV: <b>${soles(r.arrastre.saldo_igv)}</b></li>
+      <li>Percepciones no aplicadas: <b>${soles(r.arrastre.percepciones)}</b> · Retenciones no aplicadas: <b>${soles(r.arrastre.retenciones)}</b></li>
+      <li>Saldo a favor de Renta por aplicar: <b>${soles(r.arrastre.saldo_renta)}</b> · ITAN por aplicar: <b>${soles(r.arrastre.itan)}</b></li>
+    </ul>
+
+    <h2 class="subtitulo">Archivos y bitácora</h2>
+    <ul class="lista-simple">${d.archivos.map((a) => `<li><button type="button" class="enlace-boton" data-archivo="${a.id}" data-nombre="${esc(a.nombre)}">${esc(a.nombre)}</button> <small>${(a.bytes / 1024).toFixed(0)} KB</small></li>`).join("")}</ul>
+    <ol class="bitacora">${d.bitacora.map((b) => `<li><small>${fecha(b.fecha)} · ${esc(b.usuario || "—")}</small>
+      <b>${esc({ carga: "Carga", decision: "Decisión", envio: "Envío a revisión", aprobacion: "Aprobación", observacion: "Observación", consulta_ia: "Consulta al agente", aviso: "Aviso" }[b.accion] || b.accion)}</b>
+      ${b.alerta ? `<span>${esc(b.alerta)}</span>` : ""}<span>${esc(b.detalle)}</span></li>`).join("")}</ol>`;
+}
+
+function tarjetaAlerta(a, editable) {
+  const dec = a.decision;
+  const ubicacion = [a.hoja, a.fila ? `fila ${a.fila}` : "", a.comprobante].filter(Boolean).join(" · ");
+  return `<article class="alerta-pdt nivel-${a.nivel}" data-alerta="${esc(a.id)}">
+    <header><span class="nivel">${NIVEL[a.nivel]}</span> <code>${esc(a.codigo)}</code>${a.regla ? ` <small>regla ${esc(a.regla)}</small>` : ""}
+      <h3>${esc(a.titulo)}</h3></header>
+    ${a.detalle ? `<p>${esc(a.detalle)}</p>` : ""}
+    <p class="alerta-meta">${ubicacion ? esc(ubicacion) : "Declaración"}${a.importe !== null && a.importe !== undefined ? ` · S/ ${soles(a.importe)}` : ""}
+      ${a.nivel !== "info" && a.efecto !== "suma" && !dec ? ` · <b>${EFECTO[a.efecto]}</b>` : ""}</p>
+    ${dec ? `<p class="decision-tomada"><b>${esc(BOTON_DECISION[dec.decision] || dec.decision)}</b> — ${esc(dec.comentario)} <small>(${esc(dec.usuario || "")}, ${fecha(dec.fecha)})</small>
+      ${editable ? `<button type="button" class="enlace-boton" data-deshacer>Deshacer</button>` : ""}</p>` : ""}
+    ${editable && !dec && a.opciones.length ? `
+      <div class="decidir">
+        <label class="oculto" for="sus-${esc(a.id)}">Sustento de la decisión</label>
+        <input type="text" id="sus-${esc(a.id)}" maxlength="2000" placeholder="Sustento de la decisión (queda en la bitácora)">
+        ${a.opciones.map((o) => `<button type="button" class="${o === "excluir" ? "boton-secundario" : "boton-primario boton-auto"}" data-decision="${o}">${BOTON_DECISION[o]}</button>`).join("")}
+      </div>` : ""}
+    ${a.consulta ? `<div class="explicacion">${a.explicacion
+      ? `<details><summary>Explicación del agente (${esc(a.explicacion.modelo)})</summary><div class="texto-respuesta">${formato(a.explicacion.texto)}</div></details>`
+      : `<button type="button" class="enlace-boton" data-explicar>Explicar con TributIA (norma y fuentes)</button>`}</div>` : ""}
+  </article>`;
+}
+
+function tabla621(filas) {
+  let html = "", seccion = "";
+  for (const f of filas) {
+    if (f.seccion !== seccion) { seccion = f.seccion; html += `<tr class="seccion"><th colspan="4">${esc(seccion)}</th></tr>`; }
+    const valor = COEFICIENTES.has(f.casilla) ? Number(f.valor).toFixed(4) : soles(f.valor);
+    const total = ["131", "178", "189", "307"].includes(f.casilla);
+    html += `<tr class="${total ? "total" : ""} ${!f.valor && !total ? "cero" : ""}"><td><b>${f.casilla}</b></td><td>${esc(f.concepto)}</td><td class="num">${valor}</td><td><small>${esc(f.origen)}</small></td></tr>`;
+  }
+  return `<div class="tabla-envoltura"><table class="tabla-panel tabla-621"><thead><tr><th>Casilla</th><th>Concepto</th><th class="num">Importe</th><th>De dónde sale</th></tr></thead><tbody>${html}</tbody></table></div>`;
+}
+
+function tabla617(f) {
+  return `<div class="tabla-envoltura"><table class="tabla-panel"><thead><tr><th>Rubro</th><th class="num">Base</th><th class="num">Retención</th><th>Papel</th></tr></thead><tbody>
+    ${f.rubros.map((x) => `<tr class="${x.retencion ? "" : "cero"}"><td>${esc(x.rubro)}</td><td class="num">${soles(x.base)}</td><td class="num">${soles(x.retencion)}</td><td>${esc(x.pt)}</td></tr>`).join("")}
+    <tr class="total"><td>Total retenido</td><td></td><td class="num">${soles(f.total_retenido)}</td><td></td></tr>
+    <tr><td>Pagos previos · Interés</td><td></td><td class="num">${soles(f.pagos_previos)} · ${soles(f.interes)}</td><td></td></tr>
+    <tr class="total"><td>Importe a pagar</td><td></td><td class="num">${soles(f.importe_a_pagar)}</td><td></td></tr>
+  </tbody></table></div>
+  ${f.no_domiciliados.length ? `<details class="pdt-avisos"><summary>Detalle de no domiciliados (${f.no_domiciliados.length})</summary>
+    <div class="tabla-envoltura"><table class="tabla-panel"><thead><tr><th>Factura</th><th>País</th><th>Tipo de renta</th><th class="num">Importe S/</th><th class="num">Tasa</th><th class="num">Retención</th><th class="num">IGV pagado (1662)</th><th>Sustento</th></tr></thead><tbody>
+    ${f.no_domiciliados.map((n) => `<tr class="${n.incluida ? "" : "retirada"}"><td>${esc(n.factura)}</td><td>${esc(n.pais)}</td><td>${esc(n.tipo_renta)}</td>
+      <td class="num">${soles(n.importe_soles)}</td><td class="num">${n.tasa_aplicada != null ? (n.tasa_aplicada * 100).toFixed(2) + " %" : "—"}</td>
+      <td class="num">${soles(n.retencion)}</td><td class="num">${soles(n.igv_pagado)}</td><td><small>${esc(n.nota || n.motivo || "")}${n.incluida ? "" : " · no entra todavía"}</small></td></tr>`).join("")}
+    </tbody></table></div></details>` : ""}
+  <p class="nota-cifras">${esc(f.nota_casillas)} El IGV de no domiciliados (FV 1662, código 1041: S/ ${soles(f.igv_1041)}) no va en el 617: entra como crédito en las casillas 107/108 del 621.</p>`;
+}
+
+$("pdt-detalle").addEventListener("click", async (e) => {
+  const d = pdtActual;
+  if (!d) return;
+  const f = e.target.closest("[data-filtro]");
+  if (f) { pdtFiltro = f.dataset.filtro; pintarPDT(); return; }
+  if (e.target.id === "b-pdt-excel") return descargar(`/api/pdt/declaraciones/${d.id}/excel`, `PDT_621_617_${d.ruc}_${d.periodo}_v${d.version}.xlsx`);
+  const arch = e.target.closest("[data-archivo]");
+  if (arch) return descargar(`/api/pdt/declaraciones/${d.id}/archivos/${arch.dataset.archivo}`, arch.dataset.nombre);
+  const tarjeta = e.target.closest("[data-alerta]");
+  try {
+    if (e.target.id === "b-pdt-enviar") {
+      if (!confirm("¿Enviar esta declaración a revisión? Ya no podrás cambiar las decisiones salvo que el revisor la observe.")) return;
+      pdtActual = await enviarJSON(`/api/pdt/declaraciones/${d.id}/enviar`, {});
+    } else if (e.target.id === "b-aprobar" || e.target.id === "b-observar") {
+      const aprobar = e.target.id === "b-aprobar";
+      if (aprobar && !confirm("¿Aprobar la declaración? Quedará cerrada y sus saldos pasarán al mes siguiente.")) return;
+      e.target.disabled = true;
+      pdtActual = await enviarJSON(`/api/pdt/declaraciones/${d.id}/${aprobar ? "aprobar" : "observar"}`, { comentario: $("rev-comentario").value });
+    } else if (tarjeta && e.target.dataset.decision) {
+      const sustento = tarjeta.querySelector("input[type=text]").value.trim();
+      if (sustento.length < 5) { alert("Escribe el sustento de la decisión: queda en la bitácora."); tarjeta.querySelector("input[type=text]").focus(); return; }
+      e.target.disabled = true;
+      pdtActual = await enviarJSON(`/api/pdt/declaraciones/${d.id}/decision`, { alerta: tarjeta.dataset.alerta, decision: e.target.dataset.decision, comentario: sustento });
+    } else if (tarjeta && e.target.hasAttribute("data-deshacer")) {
+      pdtActual = await enviarJSON(`/api/pdt/declaraciones/${d.id}/decision`, { alerta: tarjeta.dataset.alerta, decision: "deshacer", comentario: "" });
+    } else if (tarjeta && e.target.hasAttribute("data-explicar")) {
+      e.target.disabled = true; e.target.textContent = "El agente está buscando en la memoria…";
+      await enviarJSON(`/api/pdt/declaraciones/${d.id}/explicar`, { alerta: tarjeta.dataset.alerta });
+      pdtActual = await api(`/api/pdt/declaraciones/${d.id}`);
+      pintarPDT();
+      const abierto = document.querySelector(`[data-alerta="${CSS.escape(tarjeta.dataset.alerta)}"] details`);
+      if (abierto) abierto.open = true;
+      return;
+    } else return;
+    pintarPDT();
+  } catch (err) {
+    const caja = $("error-revision");
+    if (caja && (e.target.id === "b-aprobar" || e.target.id === "b-observar")) { mostrar(caja, err.message); e.target.disabled = false; }
+    else { alert(err.message); pdtActual = await api(`/api/pdt/declaraciones/${d.id}`).catch(() => d); pintarPDT(); }
+  }
 });
 
 // ---------------- Evaluar ----------------
@@ -236,7 +504,7 @@ cargadores.reportes = async () => {
 };
 
 // ---------------- Usuarios ----------------
-const ROLES = { administrador: "Administrador", especialista: "Especialista", usuario: "Usuario" };
+const ROLES = { administrador: "Administrador", especialista: "Especialista", revisor: "Revisor", usuario: "Usuario" };
 function mostrarEnlace(correo, token, horas) {
   $("enlace-valor").value = `${location.origin}/activar.html#${token}`;
   $("enlace-texto").textContent = `Enlace de activación para ${correo} (vence en ${horas} horas):`;
@@ -313,6 +581,12 @@ api("/api/estado").then((d) => {
   if (yo.rol === "usuario") { location.replace("index.html"); return; }
   $("quien").textContent = `${yo.nombre || yo.correo} · ${ROLES[yo.rol]}`;
   if (yo.rol === "administrador") document.querySelectorAll("[data-solo-admin]").forEach((x) => (x.hidden = false));
+  if (esRevisor()) {
+    document.querySelectorAll("[data-equipo]").forEach((x) => (x.hidden = true));
+    document.querySelector(".panel-cabecera strong").textContent = "Panel del revisor";
+  }
+  $("form-pdt").hidden = !preparaPDT();
   ir();
-  if (location.hash.slice(1) !== "evaluar") api("/api/panel/evaluar").then((p) => pintarPendientes(p.pendientes)).catch(() => {});
+  if (!esRevisor() && location.hash.slice(1) !== "evaluar") api("/api/panel/evaluar").then((p) => pintarPendientes(p.pendientes)).catch(() => {});
+  if (!location.hash.startsWith("#pdt")) api("/api/pdt/declaraciones").then((d) => contarPDT(d.declaraciones)).catch(() => {});
 });

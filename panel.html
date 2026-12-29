@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Panel del especialista — TributIA Perú</title>
-  <link rel="stylesheet" href="styles.css?v=20261225">
-  <link rel="stylesheet" href="acceso.css?v=20261225">
-  <link rel="stylesheet" href="panel.css?v=20261225">
+  <link rel="stylesheet" href="styles.css?v=20261229">
+  <link rel="stylesheet" href="acceso.css?v=20261229">
+  <link rel="stylesheet" href="panel.css?v=20261229">
 </head>
 <body class="panel">
 <header class="panel-cabecera">
@@ -15,10 +15,11 @@
     <div><strong>Panel del especialista</strong><span id="quien"></span></div>
   </div>
   <nav class="panel-pestanas" aria-label="Secciones">
-    <a href="#fuentes" data-seccion="fuentes">Fuentes</a>
-    <a href="#evaluar" data-seccion="evaluar">Evaluar respuestas <span class="contador" id="contador-pend" hidden></span></a>
-    <a href="#avance" data-seccion="avance">Avance del modelo</a>
-    <a href="#reportes" data-seccion="reportes">Reportes de usuarios</a>
+    <a href="#fuentes" data-seccion="fuentes" data-equipo>Fuentes</a>
+    <a href="#pdt" data-seccion="pdt">PDT 621 / 617 <span class="contador" id="contador-pdt" hidden></span></a>
+    <a href="#evaluar" data-seccion="evaluar" data-equipo>Evaluar respuestas <span class="contador" id="contador-pend" hidden></span></a>
+    <a href="#avance" data-seccion="avance" data-equipo>Avance del modelo</a>
+    <a href="#reportes" data-seccion="reportes" data-equipo>Reportes de usuarios</a>
     <a href="#usuarios" data-seccion="usuarios" data-solo-admin hidden>Usuarios</a>
   </nav>
   <div class="panel-acciones">
@@ -75,6 +76,72 @@
       </table>
     </div>
     <p class="vacio-panel" id="fuentes-vacio" hidden>Todavía no hay fuentes agregadas por especialistas.</p>
+  </section>
+
+  <!-- ================= PDT 621 Y 617 ================= -->
+  <section id="sec-pdt" data-panel="pdt" hidden>
+    <div id="pdt-inicio">
+      <h1>PDT 621 y 617</h1>
+      <p class="intro">Sube los papeles de trabajo en Excel o los registros del SIRE. Las reglas calculan cada casilla y señalan lo que debe decidir el especialista; un revisor aprueba. Nada se presenta a SUNAT desde aquí: la declaración aprobada se descarga y la presenta una persona del equipo.</p>
+
+      <form class="tarjeta" id="form-pdt" data-preparar hidden>
+        <h2>Nueva declaración</h2>
+        <p class="mensaje-error" id="error-pdt" role="alert" hidden></p>
+        <div class="campo"><label for="p-archivos">Archivos <small>(plantilla PT en .xlsx y/o RVIE y RCE del SIRE en .xlsx, .txt o .csv; hasta 6 archivos de 15 MB)</small></label>
+          <input id="p-archivos" type="file" multiple accept=".xlsx,.xlsm,.txt,.csv" required></div>
+        <p class="ayuda-pdt">Descargar: <button type="button" class="enlace-boton" data-plantilla="vacia">plantilla PT vacía</button> ·
+          <button type="button" class="enlace-boton" data-plantilla="ejemplo">ejemplo llenado (setiembre 2026, datos ficticios)</button></p>
+        <details class="datos-periodo" id="p-datos">
+          <summary>Datos del periodo <small>(obligatorios si no subes la plantilla PT; lo que escribas aquí manda sobre la plantilla)</small></summary>
+          <div class="grilla-datos">
+            <div class="campo"><label for="p-ruc">RUC</label><input id="p-ruc" inputmode="numeric" maxlength="11" pattern="\d{11}"></div>
+            <div class="campo ancho-2"><label for="p-razon">Razón social</label><input id="p-razon" maxlength="200"></div>
+            <div class="campo"><label for="p-periodo">Periodo</label><input id="p-periodo" type="month"></div>
+            <div class="campo"><label for="p-regimen">Régimen</label><select id="p-regimen"><option value="">Según la plantilla (General)</option><option>General</option><option>MYPE Tributario</option><option>RER</option></select></div>
+            <div class="campo"><label for="p-tipo">Tipo de declaración</label><select id="p-tipo"><option value="">Automático</option><option>Original</option><option>Sustitutoria</option><option>Rectificatoria</option></select></div>
+          </div>
+          <p class="nota-anterior" id="p-anterior" hidden></p>
+          <h3>Saldos del mes anterior <small>(si el mes anterior está aprobado en TributIA, se toman solos)</small></h3>
+          <div class="grilla-datos">
+            <div class="campo"><label for="p-145">145 · Saldo a favor de IGV</label><input id="p-145" data-param="145" inputmode="decimal"></div>
+            <div class="campo"><label for="p-168">168 · Percepciones no aplicadas</label><input id="p-168" data-param="168" inputmode="decimal"></div>
+            <div class="campo"><label for="p-176">176 · Retenciones no aplicadas</label><input id="p-176" data-param="176" inputmode="decimal"></div>
+            <div class="campo"><label for="p-173">173 · Coeficiente de prorrata <small>(si no hay PT-05b)</small></label><input id="p-173" data-param="173" inputmode="decimal" placeholder="0.9000"></div>
+          </div>
+          <h3>Renta</h3>
+          <div class="grilla-datos">
+            <div class="campo"><label for="p-380">380 · Coeficiente</label><input id="p-380" data-param="380" inputmode="decimal" placeholder="0.0180"></div>
+            <div class="campo"><label for="p-315">315 · Porcentaje</label><input id="p-315" data-param="315" inputmode="decimal" placeholder="0.015"></div>
+            <div class="campo"><label for="p-otros">Otros ingresos gravados</label><input id="p-otros" data-param="otros_ingresos" inputmode="decimal"></div>
+            <div class="campo"><label for="p-303">303 · Saldo a favor del ejercicio anterior</label><input id="p-303" data-param="303" inputmode="decimal"></div>
+            <div class="campo"><label for="p-328">328 · ITAN</label><input id="p-328" data-param="328" inputmode="decimal"></div>
+            <div class="campo"><label for="p-305">305 · Saldo a favor del exportador</label><input id="p-305" data-param="305" inputmode="decimal"></div>
+            <div class="campo"><label for="p-306">306 · Otros créditos</label><input id="p-306" data-param="306" inputmode="decimal"></div>
+          </div>
+          <h3>Pagos previos e intereses</h3>
+          <div class="grilla-datos">
+            <div class="campo"><label for="p-185">185 · Pagos previos IGV</label><input id="p-185" data-param="185" inputmode="decimal"></div>
+            <div class="campo"><label for="p-187">187 · Interés IGV</label><input id="p-187" data-param="187" inputmode="decimal"></div>
+            <div class="campo"><label for="p-317">317 · Pagos previos Renta</label><input id="p-317" data-param="317" inputmode="decimal"></div>
+            <div class="campo"><label for="p-319">319 · Interés Renta</label><input id="p-319" data-param="319" inputmode="decimal"></div>
+          </div>
+          <label class="casilla"><input type="checkbox" id="p-suspension"> El cliente presentó estados financieros para suspender o modificar el pago a cuenta</label>
+        </details>
+        <button class="boton-primario boton-auto" id="b-pdt" type="submit">Calcular 621 y 617</button>
+      </form>
+
+      <h2 class="subtitulo">Declaraciones</h2>
+      <div class="tabla-envoltura">
+        <table class="tabla-panel">
+          <thead><tr><th>Contribuyente</th><th>Periodo</th><th>Versión</th><th>Estado</th><th>Por decidir</th>
+            <th class="num">IGV a pagar</th><th class="num">Renta a pagar</th><th class="num">617</th><th>Preparó</th><th>Actualizado</th></tr></thead>
+          <tbody id="lista-pdt"></tbody>
+        </table>
+      </div>
+      <p class="vacio-panel" id="pdt-vacio" hidden>Todavía no hay declaraciones.</p>
+    </div>
+
+    <div id="pdt-detalle" hidden></div>
   </section>
 
   <!-- ================= EVALUAR ================= -->
@@ -172,7 +239,7 @@
       <div class="campo"><label for="u-nombre">Nombre</label><input id="u-nombre" type="text" maxlength="120" required></div>
       <div class="campo"><label for="u-correo">Correo</label><input id="u-correo" type="email" required></div>
       <div class="campo"><label for="u-rol">Rol</label>
-        <select id="u-rol"><option value="usuario">Usuario (solo chat)</option><option value="especialista">Especialista</option><option value="administrador">Administrador</option></select></div>
+        <select id="u-rol"><option value="usuario">Usuario (solo chat)</option><option value="especialista">Especialista</option><option value="revisor">Revisor (aprueba el PDT)</option><option value="administrador">Administrador</option></select></div>
       <button class="boton-primario boton-auto" id="b-usuario" type="submit">Crear cuenta</button>
     </form>
     <p class="mensaje-error" id="error-usuario" role="alert" hidden></p>
@@ -189,8 +256,8 @@
     </div>
   </section>
 </main>
-<script src="config.js?v=20261225"></script>
-<script src="api.js?v=20261225"></script>
-<script src="panel.js?v=20261225"></script>
+<script src="config.js?v=20261229"></script>
+<script src="api.js?v=20261229"></script>
+<script src="panel.js?v=20261229"></script>
 </body>
 </html>

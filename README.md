@@ -6,7 +6,7 @@ Páginas del agente tributario (HTML, CSS y JavaScript, sin dependencias):
 |---|---|
 | `index.html` | Chat de consultas tributarias (todos los usuarios) |
 | `login.html`, `activar.html` | Inicio de sesión, primera cuenta de administrador y activación de cuentas |
-| `panel.html` | Panel del especialista: fuentes, evaluación a ciegas Claude vs. modelo propio, avance del modelo, reportes y usuarios |
+| `panel.html` | Panel del especialista: fuentes, **PDT 621 / 617** (subir Excel o SIRE, decidir alertas, enviar a revisión), evaluación a ciegas Claude vs. modelo propio, avance del modelo, reportes y usuarios. El revisor solo ve la sección PDT, donde aprueba u observa |
 | `fuentes.html`, `terminos.html` | Fuentes y metodología; términos y privacidad |
 
 La API está en el repositorio **TriTax-Backend**.

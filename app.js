@@ -13,7 +13,7 @@ const entrada = $("entrada");
 const botonEnviar = $("enviar");
 const botonDetener = $("detener");
 
-const VERSION_TERMINOS = "2026-12c";
+const VERSION_TERMINOS = "2026-12d";
 const CLAVE_HISTORIAL = "tributia_conversaciones";
 const NOMBRES_HERRAMIENTAS = {
   calcular_igv: "Cálculo de IGV",
@@ -70,12 +70,9 @@ tributia.fetch("/api/estado")
     document.title = `${d.producto} — Asistente tributario con IA`;
     document.querySelectorAll(".texto-motor").forEach((e) => (e.textContent = e.dataset[d.proveedor === "claude" ? "claude" : "ollama"]));
     if (d.usuario) {
-      const ROL = { administrador: "Administrador", especialista: "Especialista", usuario: "Usuario" };
+      const ROL = { administrador: "Administrador", especialista: "Especialista", revisor: "Revisor", usuario: "Usuario" };
       $("cuenta-nombre").textContent = `${d.usuario.nombre || d.usuario.correo} · ${ROL[d.usuario.rol] || ""}`;
-      const equipo = d.usuario.rol !== "usuario";
-      $("enlace-panel").hidden = !equipo;
-      $("boton-panel").hidden = !equipo;
-      $("panel-movil").hidden = !equipo;
+      $("enlace-panel").hidden = d.usuario.rol === "usuario";
       $("cuenta").hidden = false;
     }
     if (d.uit) datosOficiales = { uit: d.uit.valor, uitAnio: d.uit.anio, tasaIgv: d.tasa_igv ?? 0.18 };

@@ -34,7 +34,7 @@
 // El enlace llega como /activar.html#<token>; el token no viaja en la dirección al servidor.
 const token = decodeURIComponent(location.hash.slice(1));
 history.replaceState(null, "", "activar.html");
-const ROL = { administrador: "administrador", especialista: "especialista", usuario: "usuario" };
+const ROL = { administrador: "administrador", especialista: "especialista", revisor: "revisor", usuario: "usuario" };
 tributia.fetch("/api/sesion/enlace?token=" + encodeURIComponent(token)).then(async (r) => {
   if (!r.ok) { $("invalido").hidden = false; return; }
   const d = await r.json();
