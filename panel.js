@@ -510,19 +510,25 @@ function mostrarEnlace(correo, token, horas) {
   $("enlace-texto").textContent = `Enlace de activación para ${correo} (vence en ${horas} horas):`;
   $("enlace-generado").hidden = false;
 }
+function contarPedidos(usuarios) {
+  const n = usuarios.filter((u) => u.solicitud).length;
+  $("contador-usuarios").textContent = n;
+  $("contador-usuarios").hidden = !n;
+}
 cargadores.usuarios = async () => {
   const d = await api("/api/admin/usuarios");
+  contarPedidos(d.usuarios);
   $("lista-usuarios").innerHTML = d.usuarios.map((u) => `
-    <tr class="${u.activo ? "" : "retirada"}">
-      <td>${esc(u.nombre || "—")}</td><td>${esc(u.correo)}</td>
+    <tr class="${u.activo ? "" : "retirada"} ${u.solicitud ? "pide-clave" : ""}">
+      <td>${esc(u.nombre || "—")}${u.solicitud ? `<br><small class="aviso-pedido">Pidió restablecer su contraseña · ${fecha(u.solicitud)}</small>` : ""}</td><td>${esc(u.correo)}</td>
       <td><select data-rol="${u.id}" aria-label="Rol de ${esc(u.correo)}">
         ${Object.entries(ROLES).map(([v, n]) => `<option value="${v}" ${u.rol === v ? "selected" : ""}>${n}</option>`).join("")}</select></td>
       <td>${!u.activo ? "Desactivada" : u.pendiente ? "Sin activar" : "Activa"}</td>
       <td>${fecha(u.ultimo_acceso)}</td>
-      <td class="acciones-fila">
-        <button type="button" class="enlace-boton" data-enlace="${u.id}" data-correo="${esc(u.correo)}">${u.pendiente ? "Nuevo enlace" : "Restablecer contraseña"}</button>
+      <td><div class="acciones-fila">
+        <button type="button" class="enlace-boton" data-enlace="${u.id}" data-correo="${esc(u.correo)}">${u.solicitud ? "<b>Generar enlace</b>" : u.pendiente ? "Nuevo enlace" : "Restablecer contraseña"}</button>
         ${u.id === yo.id ? "" : `<button type="button" class="enlace-boton" data-activo="${u.id}" data-valor="${!u.activo}">${u.activo ? "Desactivar" : "Activar"}</button>`}
-      </td>
+      </div></td>
     </tr>`).join("");
 };
 $("form-usuario").addEventListener("submit", async (e) => {
@@ -580,7 +586,10 @@ api("/api/estado").then((d) => {
   if (!yo) { location.replace("login.html?volver=" + encodeURIComponent("panel.html" + location.hash)); return; }
   if (yo.rol === "usuario") { location.replace("index.html"); return; }
   $("quien").textContent = `${yo.nombre || yo.correo} · ${ROLES[yo.rol]}`;
-  if (yo.rol === "administrador") document.querySelectorAll("[data-solo-admin]").forEach((x) => (x.hidden = false));
+  if (yo.rol === "administrador") {
+    document.querySelectorAll("[data-solo-admin]").forEach((x) => (x.hidden = false));
+    if (location.hash.slice(1) !== "usuarios") api("/api/admin/usuarios").then((d) => contarPedidos(d.usuarios)).catch(() => {});
+  }
   if (esRevisor()) {
     document.querySelectorAll("[data-equipo]").forEach((x) => (x.hidden = true));
     document.querySelector(".panel-cabecera strong").textContent = "Panel del revisor";

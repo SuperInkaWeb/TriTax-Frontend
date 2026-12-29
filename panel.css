@@ -155,3 +155,7 @@ fieldset label, .casilla { font-size: 14px; display: inline-flex; gap: 6px; alig
 .bitacora li small { color: var(--texto-2); width: 100%; }
 @media (prefers-color-scheme: dark) { .aviso-ok { background: #1f3a2a; } }
 @media (max-width: 900px) { .grilla-datos { grid-template-columns: 1fr 1fr; } .panel-cabecera { position: static; } }
+
+/* Pedidos de restablecer contraseña */
+.tabla-panel tr.pide-clave td { background: var(--resaltador-suave); }
+.aviso-pedido { color: var(--texto) !important; font-weight: 600; }

@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Iniciar sesión — TributIA Perú</title>
-  <link rel="stylesheet" href="styles.css?v=20261225">
-  <link rel="stylesheet" href="acceso.css?v=20261225">
+  <link rel="stylesheet" href="styles.css?v=20261230">
+  <link rel="stylesheet" href="acceso.css?v=20261230">
 </head>
 <body>
 <main class="acceso">
@@ -23,7 +23,27 @@
       <div class="campo"><label for="correo">Correo</label><input id="correo" type="email" autocomplete="username" required></div>
       <div class="campo"><label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="current-password" required></div>
       <button class="boton-primario" id="boton-entrar" type="submit">Entrar</button>
-      <p class="acceso-pie">¿Olvidaste tu contraseña o no tienes cuenta? Pide un enlace al administrador de tu organización.</p>
+      <p class="acceso-pie"><button type="button" class="enlace-acceso" id="ir-olvide">¿Olvidaste tu contraseña?</button></p>
+      <p class="acceso-pie">¿No tienes cuenta? Pídela al administrador de tu organización.</p>
+    </form>
+
+    <!-- Olvidé mi contraseña -->
+    <form id="form-olvide" hidden>
+      <h1>Recuperar tu contraseña</h1>
+      <p class="ayuda">Escribe el correo de tu cuenta. El administrador verá tu pedido en el panel y te enviará un enlace para crear una contraseña nueva.</p>
+      <p class="mensaje-error" id="error-olvide" role="alert" hidden></p>
+      <p class="mensaje-ok" id="ok-olvide" role="status" hidden></p>
+      <div class="campo"><label for="o-correo">Correo</label><input id="o-correo" type="email" autocomplete="username" required></div>
+      <button class="boton-primario" id="boton-olvide" type="submit">Enviar pedido</button>
+      <details class="recuperar-admin">
+        <summary>¿Eres administrador y no puedes entrar?</summary>
+        <p class="ayuda">Usa la <b>CLAVE_ACCESO</b> configurada en Render (Environment, ícono del ojo) para crear una contraseña nueva al instante.</p>
+        <p class="mensaje-error" id="error-admin" role="alert" hidden></p>
+        <div class="campo"><label for="a-correo">Correo del administrador</label><input id="a-correo" type="email" autocomplete="username"></div>
+        <div class="campo"><label for="a-clave">Clave de acceso del sistema</label><input id="a-clave" type="password" autocomplete="off"></div>
+        <button class="boton-secundario-acceso" id="boton-admin" type="button">Crear contraseña nueva</button>
+      </details>
+      <p class="acceso-pie"><button type="button" class="enlace-acceso" id="volver-entrar">← Volver a iniciar sesión</button></p>
     </form>
 
     <!-- Primera vez: crear la cuenta de administrador -->
@@ -46,9 +66,9 @@
     </form>
   </div>
 </main>
-<script src="config.js?v=20261225"></script>
-<script src="api.js?v=20261225"></script>
-<script src="acceso.js?v=20261225"></script>
+<script src="config.js?v=20261230"></script>
+<script src="api.js?v=20261230"></script>
+<script src="acceso.js?v=20261230"></script>
 <script>
 tributia.fetch("/api/sesion/estado").then((r) => r.json()).then((d) => {
   if (d.usuario) { location.replace(destino()); return; }
@@ -66,6 +86,27 @@ manejar($("form-entrar"), $("boton-entrar"), $("error-entrar"), async () => {
   const d = await enviar("/api/sesion/entrar", { correo: $("correo").value, clave: $("clave").value });
   tributia.guardarToken(d.token);
   location.replace(destino());
+});
+
+$("ir-olvide").addEventListener("click", () => {
+  $("form-entrar").hidden = true; $("form-olvide").hidden = false;
+  $("o-correo").value = $("correo").value; $("a-correo").value = $("correo").value; $("o-correo").focus();
+});
+$("volver-entrar").addEventListener("click", () => { $("form-olvide").hidden = true; $("form-entrar").hidden = false; $("correo").focus(); });
+manejar($("form-olvide"), $("boton-olvide"), $("error-olvide"), async () => {
+  $("ok-olvide").hidden = true;
+  const d = await enviar("/api/sesion/olvide", { correo: $("o-correo").value });
+  $("ok-olvide").textContent = d.mensaje; $("ok-olvide").hidden = false;
+});
+$("boton-admin").addEventListener("click", async () => {
+  $("error-admin").hidden = true;
+  if (!$("a-correo").value || !$("a-clave").value) { $("error-admin").textContent = "Escribe el correo y la clave de acceso."; $("error-admin").hidden = false; return; }
+  $("boton-admin").disabled = true;
+  try {
+    const d = await enviar("/api/sesion/recuperar-admin", { correo: $("a-correo").value, clave_acceso: $("a-clave").value });
+    location.replace("activar.html#" + encodeURIComponent(d.token));
+  } catch (err) { $("error-admin").textContent = err.message; $("error-admin").hidden = false; }
+  finally { $("boton-admin").disabled = false; }
 });
 
 manejar($("form-configurar"), $("boton-configurar"), $("error-configurar"), async () => {
