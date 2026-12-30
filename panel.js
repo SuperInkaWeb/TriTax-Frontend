@@ -137,7 +137,8 @@ const VEREDICTO = {
   calculada: { texto: "Solo cálculo", clase: "" },
 };
 const chipVeredicto = (v) => v ? `<span class="veredicto ${VEREDICTO[v.estado]?.clase || ""}">${esc(VEREDICTO[v.estado]?.texto || v.estado)}${v.errores ? ` · ${v.errores}` : ""}</span>` : "—";
-const ESTADO_CLASE = { borrador: "", en_revision: "estado-revision", observada: "estado-observada", aprobada: "estado-aprobada", reemplazada: "estado-reemplazada" };
+$("ver-descartadas").addEventListener("change", () => cargadores.pdt());
+const ESTADO_CLASE = { borrador: "", en_revision: "estado-revision", observada: "estado-observada", aprobada: "estado-aprobada", reemplazada: "estado-reemplazada", descartada: "estado-reemplazada" };
 let pdtActual = null;
 let pdtFiltro = "pendientes";
 let pdtComp = "errores";
@@ -164,11 +165,11 @@ cargadores.pdt = async (sub) => {
   if (sub) { $("pdt-inicio").hidden = true; $("pdt-detalle").hidden = false; return abrirPDT(Number(sub)); }
   pdtActual = null;
   $("pdt-inicio").hidden = false; $("pdt-detalle").hidden = true;
-  const d = await api("/api/pdt/declaraciones");
+  const d = await api(`/api/pdt/declaraciones${$("ver-descartadas").checked ? "?descartadas=true" : ""}`);
   contarPDT(d.declaraciones);
   $("pdt-vacio").hidden = d.declaraciones.length > 0;
   $("lista-pdt").innerHTML = d.declaraciones.map((x) => `
-    <tr class="${x.estado === "reemplazada" ? "retirada" : ""}">
+    <tr class="${["reemplazada", "descartada"].includes(x.estado) ? "retirada" : ""}">
       <td><a href="#pdt/${x.id}">${esc(x.razon_social || "Sin razón social")}</a><br><small>RUC ${esc(x.ruc)}</small></td>
       <td>${esc(x.periodo)}</td><td>${esc(x.alcance_nombre || "621 y 617")}</td><td>${chipVeredicto(x.veredicto)}</td><td>${x.version}<br><small>${esc(x.tipo_declaracion)}</small></td>
       <td><span class="estado ${ESTADO_CLASE[x.estado] || ""}">${esc(x.estado_nombre)}</span></td>
@@ -299,6 +300,7 @@ function pintarPDT() {
       <div class="pdt-botones">
         <button type="button" class="boton-secundario" id="b-pdt-llenada" title="Las hojas Formulario 621 y 617 llenadas con estas cifras, listas para copiar en SUNAT">Descargar declaración llenada</button>
         <button type="button" class="boton-secundario" id="b-pdt-excel">Papel de trabajo (Excel)</button>
+        ${editable ? `<button type="button" class="boton-secundario" id="b-descartar" title="La saca de la lista; queda guardada y se puede recuperar">Descartar</button>` : ""}
         ${editable ? `<button type="button" class="boton-primario boton-auto" id="b-pdt-enviar" ${r.pendientes ? "disabled" : ""}>Enviar a revisión</button>` : ""}
       </div>
     </header>
@@ -326,12 +328,24 @@ function pintarPDT() {
           <button type="button" class="boton-secundario" id="b-cancelar-envio">Cancelar</button></div>
       </div>` : ""}
     ${editable && r.pendientes ? `<p class="aviso">Faltan decidir <b>${r.pendientes}</b> alerta(s) antes de enviar a revisión${r.bloqueantes ? `; ${r.bloqueantes} detienen una cifra` : ""}.</p>` : ""}
-    ${d.estado === "observada" && d.nota_revision ? `<p class="aviso"><b>Observación del revisor${d.categoria_observacion ? ` (${esc(d.categoria_observacion)})` : ""}:</b> ${esc(d.nota_revision)}</p>` : ""}
+    ${d.estado === "observada" && d.nota_revision ? `<div class="aviso aviso-observacion"><b>${d.devuelta_por_ia ? "Devuelta por TributIA (revisión automática)" : "Observación del revisor"}${d.categoria_observacion ? ` · ${esc(d.categoria_observacion)}` : ""}:</b>
+      <div class="texto-observacion">${esc(d.nota_revision)}</div>
+      ${d.devuelta_por_ia ? `<small>Corrige lo indicado (por ejemplo, completa los sustentos con «Deshacer» y vuelve a decidir) y envía otra vez.</small>` : ""}</div>` : ""}
     ${d.estado === "aprobada" ? `<p class="aviso aviso-ok">Aprobada el ${fecha(d.aprobado_en)} por ${esc(d.revisado_nombre)}${d.nota_revision ? `: ${esc(d.nota_revision)}` : "."} Ya no se puede modificar; una corrección se sube como versión nueva.</p>` : ""}
     ${d.estado === "reemplazada" ? `<p class="aviso">Esta versión fue reemplazada por otra más reciente del mismo periodo.</p>` : ""}
+    ${d.estado === "descartada" ? `<p class="aviso">Esta declaración fue descartada: no aparece en la lista ni cuenta en el avance. Sigue guardada con su bitácora.
+      ${preparaPDT() ? `<button type="button" class="enlace-boton" id="b-recuperar">Recuperarla</button>` : ""}</p>` : ""}
     ${puedeRevisar ? `
       <div class="tarjeta revision">
         <h2>Revisión</h2>
+        ${d.revision_ia && d.revision_ia.recomendacion ? `
+        <div class="revision-ia rec-${d.revision_ia.recomendacion}">
+          <p><b>Revisión de TributIA:</b> ${{ aprobar: "recomienda aprobar", revisar: "mira estos puntos antes de aprobar", devolver: "encontró errores" }[d.revision_ia.recomendacion]}. ${esc(d.revision_ia.resumen)}</p>
+          ${d.revision_ia.hallazgos.length ? `<ul>${d.revision_ia.hallazgos.map((x) => `<li><b>${x.nivel === "error" ? "Error" : "Revisar"}:</b> ${esc(x.titulo)}. <small>${esc(x.detalle)}</small></li>`).join("")}</ul>
+          <div class="acciones-caso"><button type="button" class="boton-secundario" id="b-usar-sugerida">Usar la observación sugerida</button>
+            <button type="button" class="boton-secundario" id="b-redactar-ia">Redactar la observación con la IA</button></div>` : ""}
+          <small>La decisión final es tuya: lo que decidas se compara con esta recomendación para medir si TributIA podría revisar sola.</small>
+        </div>` : ""}
         <div class="campo"><label for="rev-categoria">Tipo de observación <small>(obligatorio para observar)</small></label>
           <select id="rev-categoria"><option value="">Elige…</option>${CATEGORIAS_OBS.map((c) => `<option>${esc(c)}</option>`).join("")}</select></div>
         <div class="campo"><label for="rev-comentario">Comentario <small>(obligatorio para observar)</small></label><textarea id="rev-comentario" rows="2" maxlength="2000"></textarea></div>
@@ -384,7 +398,7 @@ function pintarPDT() {
     <h2 class="subtitulo">Archivos y bitácora</h2>
     <ul class="lista-simple">${d.archivos.map((a) => `<li><button type="button" class="enlace-boton" data-archivo="${a.id}" data-nombre="${esc(a.nombre)}">${esc(a.nombre)}</button> <small>${(a.bytes / 1024).toFixed(0)} KB</small></li>`).join("")}</ul>
     <ol class="bitacora">${d.bitacora.map((b) => `<li><small>${fecha(b.fecha)} · ${esc(b.usuario || "—")}</small>
-      <b>${esc({ carga: "Carga", decision: "Decisión", envio: "Envío a revisión", aprobacion: "Aprobación", observacion: "Observación", consulta_ia: "Consulta al agente", aviso: "Aviso" }[b.accion] || b.accion)}</b>
+      <b>${esc({ carga: "Carga", decision: "Decisión", envio: "Envío a revisión", aprobacion: "Aprobación", observacion: "Observación", consulta_ia: "Consulta al agente", aviso: "Aviso", devolucion_ia: "Devuelta por TributIA", descarte: "Descartada", recuperacion: "Recuperada", confirmacion: "Confirmación del resultado" }[b.accion] || b.accion)}</b>
       ${b.alerta ? `<span>${esc(b.alerta)}</span>` : ""}<span>${esc(b.detalle)}</span></li>`).join("")}</ol>`;
 }
 
@@ -465,7 +479,23 @@ $("pdt-detalle").addEventListener("click", async (e) => {
   if (arch) return descargar(`/api/pdt/declaraciones/${d.id}/archivos/${arch.dataset.archivo}`, arch.dataset.nombre);
   const tarjeta = e.target.closest("[data-alerta]");
   try {
-    if (e.target.id === "b-pdt-enviar") {
+    if (e.target.id === "b-descartar") {
+      const motivo = prompt("¿Por qué descartas esta declaración? (queda en la bitácora; se puede recuperar)");
+      if (motivo === null) return;
+      pdtActual = await enviarJSON(`/api/pdt/declaraciones/${d.id}/descartar`, { comentario: motivo });
+    } else if (e.target.id === "b-usar-sugerida" || e.target.id === "b-redactar-ia") {
+      let s = d.revision_ia.borrador;
+      if (e.target.id === "b-redactar-ia") {
+        e.target.disabled = true; e.target.textContent = "La IA está redactando…";
+        try { s = await enviarJSON(`/api/pdt/declaraciones/${d.id}/revision-ia/redactar`, {}); }
+        finally { e.target.disabled = false; e.target.textContent = "Redactar la observación con la IA"; }
+      }
+      $("rev-categoria").value = s.categoria || ""; $("rev-comentario").value = s.comentario || "";
+      $("rev-comentario").rows = 6; $("rev-comentario").focus();
+      return;
+    } else if (e.target.id === "b-recuperar") {
+      pdtActual = await enviarJSON(`/api/pdt/declaraciones/${d.id}/recuperar`, {});
+    } else if (e.target.id === "b-pdt-enviar") {
       pdtEnviando = true; pintarPDT();
       $("caja-autorrevision")?.scrollIntoView({ block: "center" });
       return;
@@ -476,6 +506,7 @@ $("pdt-detalle").addEventListener("click", async (e) => {
       try { pdtActual = await enviarJSON(`/api/pdt/declaraciones/${d.id}/enviar`, marcas); }
       catch (err) { mostrar($("error-autorrevision"), err.message); return; }
       pdtEnviando = false;
+      if (pdtActual.estado === "observada") alert("TributIA revisó la declaración y la devolvió: encontró errores que el revisor también observaría. Mira el detalle arriba.");
     } else if (e.target.id === "b-aprobar" || e.target.id === "b-observar") {
       const aprobar = e.target.id === "b-aprobar";
       if (aprobar && !confirm("¿Aprobar la declaración? Quedará cerrada y sus saldos pasarán al mes siguiente.")) return;
@@ -614,7 +645,21 @@ async function cargarAvancePDT() {
     ${o.por_mes.length ? `<div class="tabla-envoltura"><table class="tabla-panel"><thead><tr><th>Mes</th><th class="num">Envíos a revisión</th><th class="num">Observaciones</th><th class="num">Aprobadas</th></tr></thead><tbody>
       ${o.por_mes.map((m) => `<tr><td>${esc(m.mes)}</td><td class="num">${m.envios}</td><td class="num">${m.observaciones}</td><td class="num">${m.aprobadas}</td></tr>`).join("")}</tbody></table></div>` : ""}
     ${lista("Qué se observa más", o.por_categoria) || `<p class="vacio-panel">Aún no hay observaciones del revisor.</p>`}`;
-  $("pdt-avance").innerHTML = grupos + meses + obs + `<div class="dos-columnas">${lista("Casillas mal declaradas más frecuentes", d.casillas_frecuentes)}${lista("Hallazgos más frecuentes", d.hallazgos_frecuentes)}</div>` + fallos + historial;
+  const au = d.automatizacion, mt = au.matriz;
+  const auto = `<h3>¿Puede TributIA revisar sola?</h3>
+    <p class="intro">Al enviar a revisión, TributIA revisa primero: si hay errores la devuelve sola; si no, recomienda aprobar o señala qué mirar. Aquí se compara su recomendación con lo que decidió el revisor.</p>
+    <div class="cifras cifras-chicas">
+      <div class="cifra-panel"><strong>${au.coincidencia != null ? `${au.coincidencia} %` : "—"}</strong><span>Coincide con el revisor (${au.decisiones} de ${au.minimo} decisiones necesarias)</span></div>
+      <div class="cifra-panel"><strong>${au.precision_aprobar != null ? `${au.precision_aprobar} %` : "—"}</strong><span>Cuando recomendó aprobar, el revisor aprobó</span></div>
+      <div class="cifra-panel"><strong>${mt.aprobar_observada}</strong><span>Se le pasó algo (recomendó aprobar y el revisor observó)</span></div>
+      <div class="cifra-panel"><strong>${au.devueltas_por_ia}</strong><span>Devueltas por TributIA antes de llegar al revisor</span></div>
+    </div>
+    <p class="aviso ${au.listo ? "aviso-ok" : ""}">${esc(au.texto)}</p>
+    ${au.decisiones ? `<div class="tabla-envoltura"><table class="tabla-panel"><thead><tr><th>TributIA recomendó</th><th class="num">El revisor aprobó</th><th class="num">El revisor observó</th></tr></thead><tbody>
+      <tr><td>Aprobar</td><td class="num"><b>${mt.aprobar_aprobada}</b> (coincide)</td><td class="num diferencia">${mt.aprobar_observada} (se le pasó)</td></tr>
+      <tr><td>Mirar puntos antes de aprobar</td><td class="num">${mt.revisar_aprobada} (alerta de más)</td><td class="num"><b>${mt.revisar_observada}</b> (coincide)</td></tr>
+    </tbody></table></div>` : ""}`;
+  $("pdt-avance").innerHTML = grupos + auto + meses + obs + `<div class="dos-columnas">${lista("Casillas mal declaradas más frecuentes", d.casillas_frecuentes)}${lista("Hallazgos más frecuentes", d.hallazgos_frecuentes)}</div>` + fallos + historial;
 }
 
 $("b-control").addEventListener("click", async () => {
@@ -767,4 +812,15 @@ api("/api/estado").then((d) => {
   ir();
   if (!esRevisor() && location.hash.slice(1) !== "evaluar") api("/api/panel/evaluar").then((p) => pintarPendientes(p.pendientes)).catch(() => {});
   if (!location.hash.startsWith("#pdt")) api("/api/pdt/declaraciones").then((d) => contarPDT(d.declaraciones)).catch(() => {});
+});
+
+// ---------------- Copia de seguridad (solo administrador) ----------------
+$("b-respaldo")?.addEventListener("click", async () => {
+  $("b-respaldo").disabled = true; $("respaldo-estado").textContent = " Armando la copia…";
+  try {
+    const f = new Date().toISOString().slice(0, 10);
+    await descargar("/api/admin/respaldo", `respaldo_tributia_${f}.sql`);
+    $("respaldo-estado").textContent = " Listo. Guárdala en un lugar privado.";
+  } catch (err) { $("respaldo-estado").textContent = " " + err.message; }
+  finally { $("b-respaldo").disabled = false; }
 });

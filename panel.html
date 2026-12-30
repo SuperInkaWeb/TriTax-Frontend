@@ -6,7 +6,7 @@
   <title>Panel del especialista — TributIA Perú</title>
   <link rel="stylesheet" href="styles.css?v=20261230">
   <link rel="stylesheet" href="acceso.css?v=20261230">
-  <link rel="stylesheet" href="panel.css?v=20261230f">
+  <link rel="stylesheet" href="panel.css?v=20261230i">
 </head>
 <body class="panel">
 <header class="panel-cabecera">
@@ -150,7 +150,10 @@
         <p class="ayuda-pdt">El 617 necesita la plantilla PT (PT-06 y PT-04); los archivos del SIRE solo sirven para el 621. Cada formulario calculado por separado se revisa y aprueba por separado.</p>
       </form>
 
-      <h2 class="subtitulo">Declaraciones</h2>
+      <div class="titulo-lista">
+        <h2 class="subtitulo">Declaraciones</h2>
+        <label class="casilla"><input type="checkbox" id="ver-descartadas"> Mostrar las descartadas</label>
+      </div>
       <div class="tabla-envoltura">
         <table class="tabla-panel">
           <thead><tr><th>Contribuyente</th><th>Periodo</th><th>Formulario</th><th>Resultado</th><th>Versión</th><th>Estado</th><th>Por decidir</th>
@@ -285,10 +288,16 @@
         <tbody id="lista-usuarios"></tbody>
       </table>
     </div>
+    <div class="tarjeta respaldo">
+      <h2>Copia de seguridad de la base de datos</h2>
+      <p>Descarga un archivo <b>.sql</b> con toda la base: usuarios, fuentes, consultas, evaluaciones, declaraciones con sus archivos y bitácoras. Sirve para restaurarla en cualquier PostgreSQL vacío (las instrucciones están dentro del archivo y en el README). Contiene datos personales: guárdalo en un lugar privado y <b>nunca lo subas a GitHub</b>.</p>
+      <button type="button" class="boton-secundario" id="b-respaldo">Descargar copia de seguridad (.sql)</button>
+      <span id="respaldo-estado" role="status"></span>
+    </div>
   </section>
 </main>
 <script src="config.js?v=20261230"></script>
 <script src="api.js?v=20261230"></script>
-<script src="panel.js?v=20261230f"></script>
+<script src="panel.js?v=20261230i"></script>
 </body>
 </html>
