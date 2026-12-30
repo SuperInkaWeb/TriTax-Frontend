@@ -6,7 +6,7 @@
   <title>Panel del especialista — TributIA Perú</title>
   <link rel="stylesheet" href="styles.css?v=20261230">
   <link rel="stylesheet" href="acceso.css?v=20261230">
-  <link rel="stylesheet" href="panel.css?v=20261230">
+  <link rel="stylesheet" href="panel.css?v=20261230f">
 </head>
 <body class="panel">
 <header class="panel-cabecera">
@@ -18,7 +18,7 @@
     <a href="#fuentes" data-seccion="fuentes" data-equipo>Fuentes</a>
     <a href="#pdt" data-seccion="pdt">PDT 621 / 617 <span class="contador" id="contador-pdt" hidden></span></a>
     <a href="#evaluar" data-seccion="evaluar" data-equipo>Evaluar respuestas <span class="contador" id="contador-pend" hidden></span></a>
-    <a href="#avance" data-seccion="avance" data-equipo>Avance del modelo</a>
+    <a href="#avance" data-seccion="avance" data-equipo>Avance de TributIA</a>
     <a href="#reportes" data-seccion="reportes" data-equipo>Reportes de usuarios</a>
     <a href="#usuarios" data-seccion="usuarios" data-solo-admin hidden>Usuarios <span class="contador" id="contador-usuarios" hidden></span></a>
   </nav>
@@ -84,6 +84,16 @@
       <h1>PDT 621 y 617</h1>
       <p class="intro">Sube los papeles de trabajo en Excel o los registros del SIRE. Las reglas calculan cada casilla y señalan lo que debe decidir el especialista; un revisor aprueba. Nada se presenta a SUNAT desde aquí: la declaración aprobada se descarga y la presenta una persona del equipo.</p>
 
+      <form class="tarjeta" id="form-revisar" data-preparar hidden>
+        <h2>Revisar declaraciones ya preparadas</h2>
+        <p class="ayuda-pdt">Sube uno o varios Excel, uno por cliente, con la declaración preparada (hojas «Formulario 621» y/o «Formulario 617»), los antecedentes y los papeles de trabajo. TributIA rehace cada declaración con las reglas, la compara casilla por casilla y te dice cuál está bien y cuál tiene errores.</p>
+        <p class="mensaje-error" id="error-revisar" role="alert" hidden></p>
+        <div class="campo"><label for="r-archivos">Declaraciones <small>(.xlsx; hasta 20 archivos de 15 MB)</small></label>
+          <input id="r-archivos" type="file" multiple accept=".xlsx,.xlsm" required></div>
+        <button class="boton-primario boton-auto" id="b-revisar" type="submit">Revisar declaraciones</button>
+        <div id="resultado-revisar" aria-live="polite"></div>
+      </form>
+
       <form class="tarjeta" id="form-pdt" data-preparar hidden>
         <h2>Nueva declaración</h2>
         <p class="mensaje-error" id="error-pdt" role="alert" hidden></p>
@@ -126,14 +136,24 @@
             <div class="campo"><label for="p-319">319 · Interés Renta</label><input id="p-319" data-param="319" inputmode="decimal"></div>
           </div>
           <label class="casilla"><input type="checkbox" id="p-suspension"> El cliente presentó estados financieros para suspender o modificar el pago a cuenta</label>
+          <h3>617 · Pagos previos e intereses</h3>
+          <div class="grilla-datos">
+            <div class="campo"><label for="p-617-previos">Pagos previos del 617</label><input id="p-617-previos" data-param="617_previos" inputmode="decimal"></div>
+            <div class="campo"><label for="p-617-interes">Interés del 617</label><input id="p-617-interes" data-param="617_interes" inputmode="decimal"></div>
+          </div>
         </details>
-        <button class="boton-primario boton-auto" id="b-pdt" type="submit">Calcular 621 y 617</button>
+        <div class="botones-pdt" id="b-pdt">
+          <button class="boton-primario boton-auto" type="submit" data-alcance="621">Calcular PDT 621</button>
+          <button class="boton-primario boton-auto" type="submit" data-alcance="617">Calcular PDT 617</button>
+          <button class="boton-secundario" type="submit" data-alcance="ambos">Calcular 621 y 617</button>
+        </div>
+        <p class="ayuda-pdt">El 617 necesita la plantilla PT (PT-06 y PT-04); los archivos del SIRE solo sirven para el 621. Cada formulario calculado por separado se revisa y aprueba por separado.</p>
       </form>
 
       <h2 class="subtitulo">Declaraciones</h2>
       <div class="tabla-envoltura">
         <table class="tabla-panel">
-          <thead><tr><th>Contribuyente</th><th>Periodo</th><th>Versión</th><th>Estado</th><th>Por decidir</th>
+          <thead><tr><th>Contribuyente</th><th>Periodo</th><th>Formulario</th><th>Resultado</th><th>Versión</th><th>Estado</th><th>Por decidir</th>
             <th class="num">IGV a pagar</th><th class="num">Renta a pagar</th><th class="num">617</th><th>Preparó</th><th>Actualizado</th></tr></thead>
           <tbody id="lista-pdt"></tbody>
         </table>
@@ -209,7 +229,18 @@
 
   <!-- ================= AVANCE ================= -->
   <section id="sec-avance" data-panel="avance" hidden>
-    <h1>Avance del modelo propio</h1>
+    <h1>Avance de TributIA</h1>
+
+    <h2 class="subtitulo">Declaraciones PDT 621 y 617</h2>
+    <p class="intro">Dos formas de medir si TributIA revisa bien las declaraciones. La <b>prueba de control</b> repite siempre el mismo juego de pruebas (el ejemplo y los 65 casos de FF, las declaraciones de control y errores sembrados a propósito) y se corre sola cada vez que cambian las reglas. La <b>confirmación de los especialistas</b> mide el acierto con declaraciones reales: en cada declaración revisada, el especialista indica si TributIA acertó.</p>
+    <div class="cifras" id="pdt-cifras"></div>
+    <div class="acciones-control">
+      <button type="button" class="boton-secundario" id="b-control">Correr la prueba de control ahora</button>
+      <span id="control-estado" role="status"></span>
+    </div>
+    <div id="pdt-avance"></div>
+
+    <h2 class="subtitulo">Respuestas del chat: modelo propio frente a Claude</h2>
     <p class="intro">Puntaje = 100 si todas las respuestas son correctas (una parcial vale la mitad). Cada vez que se reentrena el modelo se cambia su <b>versión</b>, y aquí se ve si mejoró y cuánto le falta para alcanzar a Claude.</p>
     <div class="cifras" id="cifras"></div>
     <div id="versiones"></div>
@@ -258,6 +289,6 @@
 </main>
 <script src="config.js?v=20261230"></script>
 <script src="api.js?v=20261230"></script>
-<script src="panel.js?v=20261230"></script>
+<script src="panel.js?v=20261230f"></script>
 </body>
 </html>

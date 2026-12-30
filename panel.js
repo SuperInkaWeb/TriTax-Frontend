@@ -129,9 +129,21 @@ const COEFICIENTES = new Set(["173", "380", "315"]);
 const NIVEL = { bloquea: "Bloquea", revisar: "Revisar", info: "Informativa" };
 const EFECTO = { espera: "No entra hasta decidir", excluye: "Sale del cálculo salvo que decidas incluirla", suma: "Entra al cálculo" };
 const BOTON_DECISION = { incluir: "Incluir en el cálculo", excluir: "Excluir", conforme: "Conforme" };
+const VEREDICTO = {
+  correcta: { texto: "Correcta", clase: "veredicto-ok" },
+  con_errores: { texto: "Con errores", clase: "veredicto-error" },
+  por_revisar: { texto: "Por revisar", clase: "veredicto-revisar" },
+  con_hallazgos: { texto: "Con hallazgos", clase: "veredicto-revisar" },
+  calculada: { texto: "Solo cálculo", clase: "" },
+};
+const chipVeredicto = (v) => v ? `<span class="veredicto ${VEREDICTO[v.estado]?.clase || ""}">${esc(VEREDICTO[v.estado]?.texto || v.estado)}${v.errores ? ` · ${v.errores}` : ""}</span>` : "—";
 const ESTADO_CLASE = { borrador: "", en_revision: "estado-revision", observada: "estado-observada", aprobada: "estado-aprobada", reemplazada: "estado-reemplazada" };
 let pdtActual = null;
 let pdtFiltro = "pendientes";
+let pdtComp = "errores";
+let pdtEnviando = false;
+const CATEGORIAS_OBS = ["Cifra mal calculada o mal copiada", "Falta sustento o documento", "Criterio o norma aplicada",
+  "Saldos del mes anterior o antecedentes", "Datos del contribuyente o del periodo", "Otro"];
 
 function contarPDT(lista) {
   const n = lista.filter((d) => (revisaPDT() ? d.estado === "en_revision" : d.estado === "observada")).length;
@@ -158,7 +170,7 @@ cargadores.pdt = async (sub) => {
   $("lista-pdt").innerHTML = d.declaraciones.map((x) => `
     <tr class="${x.estado === "reemplazada" ? "retirada" : ""}">
       <td><a href="#pdt/${x.id}">${esc(x.razon_social || "Sin razón social")}</a><br><small>RUC ${esc(x.ruc)}</small></td>
-      <td>${esc(x.periodo)}</td><td>${x.version}<br><small>${esc(x.tipo_declaracion)}</small></td>
+      <td>${esc(x.periodo)}</td><td>${esc(x.alcance_nombre || "621 y 617")}</td><td>${chipVeredicto(x.veredicto)}</td><td>${x.version}<br><small>${esc(x.tipo_declaracion)}</small></td>
       <td><span class="estado ${ESTADO_CLASE[x.estado] || ""}">${esc(x.estado_nombre)}</span></td>
       <td>${x.pendientes ? `<b>${x.pendientes}</b>${x.bloqueantes ? ` <small>(${x.bloqueantes} bloquean)</small>` : ""}` : "—"}</td>
       <td class="num">${soles(x.resumen.igv_a_pagar)}</td><td class="num">${soles(x.resumen.renta_a_pagar)}</td>
@@ -187,6 +199,49 @@ async function consultarAnterior() {
 $("p-ruc").addEventListener("change", consultarAnterior);
 $("p-periodo").addEventListener("change", consultarAnterior);
 
+// Revisar varias declaraciones preparadas: una por archivo
+$("form-revisar").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  mostrar($("error-revisar"), "");
+  const archivos = [...$("r-archivos").files];
+  if (!archivos.length) return;
+  if (archivos.length > 20) { mostrar($("error-revisar"), "Revisa como máximo 20 declaraciones a la vez."); return; }
+  const pesado = archivos.find((a) => a.size > 15 * 1024 * 1024);
+  if (pesado) { mostrar($("error-revisar"), `«${pesado.name}» pesa más de 15 MB.`); return; }
+  const fd = new FormData();
+  archivos.forEach((a) => fd.append("archivos", a));
+  $("b-revisar").disabled = true; $("b-revisar").textContent = `Revisando ${archivos.length} declaración(es)…`;
+  try {
+    const d = await api("/api/pdt/revisar", { method: "POST", body: fd });
+    pintarRevision(d.resultados);
+    $("r-archivos").value = "";
+    cargadores.pdt();
+  } catch (err) { mostrar($("error-revisar"), err.message); }
+  finally { $("b-revisar").disabled = false; $("b-revisar").textContent = "Revisar declaraciones"; }
+});
+
+function pintarRevision(lista) {
+  const n = (k) => lista.filter((x) => x.veredicto?.estado === k).length;
+  const fallidos = lista.filter((x) => x.error).length;
+  $("resultado-revisar").innerHTML = `
+    <p class="resumen-revision"><b>${lista.length}</b> revisada(s): <b>${n("correcta")}</b> correcta(s), <b>${n("con_errores")}</b> con errores,
+      <b>${n("por_revisar")}</b> por revisar${fallidos ? `, <b>${fallidos}</b> no se pudieron leer` : ""}.</p>
+    ${lista.map((x) => x.error ? `
+      <article class="revision-archivo veredicto-borde-error"><h3>${esc(x.archivo)}</h3><p class="mensaje-error">${esc(x.error)}</p></article>` : `
+      <article class="revision-archivo ${x.veredicto.estado === "correcta" ? "veredicto-borde-ok" : x.veredicto.estado === "con_errores" ? "veredicto-borde-error" : "veredicto-borde-revisar"}">
+        <div class="revision-cabecera">
+          <h3>${esc(x.razon_social || x.archivo)} <small>RUC ${esc(x.ruc)} · ${esc(x.periodo)} · ${esc(x.alcance_nombre)}</small></h3>
+          ${chipVeredicto(x.veredicto)}
+        </div>
+        <p>${esc(x.veredicto.texto)}</p>
+        ${x.errores.length ? `<div class="tabla-envoltura"><table class="tabla-panel"><thead><tr><th>Casilla mal declarada</th><th class="num">Declarado</th><th class="num">Correcto</th><th class="num">Diferencia</th></tr></thead><tbody>
+          ${x.errores.map((c) => `<tr><td>${esc(c.concepto)}</td><td class="num">${soles(c.declarado)}</td><td class="num">${soles(c.calculado)}</td><td class="num diferencia">${soles(c.diferencia)}</td></tr>`).join("")}
+        </tbody></table></div>` : ""}
+        ${x.hallazgos.length ? `<p class="hallazgos"><b>Por qué:</b> ${x.hallazgos.map(esc).join(" · ")}</p>` : ""}
+        <p><small>${esc(x.archivo)}</small> · <a href="#pdt/${x.id}">Ver el detalle y decidir</a></p>
+      </article>`).join("")}`;
+}
+
 $("form-pdt").addEventListener("submit", async (e) => {
   e.preventDefault();
   mostrar($("error-pdt"), "");
@@ -196,23 +251,30 @@ $("form-pdt").addEventListener("submit", async (e) => {
   const pesado = archivos.find((a) => a.size > 15 * 1024 * 1024);
   if (pesado) { mostrar($("error-pdt"), `«${pesado.name}» pesa más de 15 MB.`); return; }
   const parametros = {};
+  const boton = e.submitter?.dataset.alcance ? e.submitter : null;
+  const alcance = boton?.dataset.alcance || "ambos";
   document.querySelectorAll("#p-datos [data-param]").forEach((i) => { if (i.value.trim()) parametros[i.dataset.param] = i.value.trim(); });
   if ($("p-suspension").checked) parametros.suspension = true;
-  const datos = { ruc: $("p-ruc").value.trim(), razon_social: $("p-razon").value.trim(), periodo: $("p-periodo").value,
+  const datos = { alcance, ruc: $("p-ruc").value.trim(), razon_social: $("p-razon").value.trim(), periodo: $("p-periodo").value,
     regimen: $("p-regimen").value, tipo_declaracion: $("p-tipo").value, parametros };
   const fd = new FormData();
   archivos.forEach((a) => fd.append("archivos", a));
   fd.append("datos", JSON.stringify(datos));
-  $("b-pdt").disabled = true; $("b-pdt").textContent = "Leyendo y calculando…";
+  const botones = [...document.querySelectorAll("#b-pdt button")];
+  const texto = boton?.textContent;
+  botones.forEach((b) => { b.disabled = true; });
+  if (boton) boton.textContent = "Leyendo y calculando…";
   try {
     const d = await api("/api/pdt/declaraciones", { method: "POST", body: fd });
     $("form-pdt").reset(); $("p-anterior").hidden = true;
     location.hash = `#pdt/${d.id}`;
   } catch (err) { mostrar($("error-pdt"), err.message); }
-  finally { $("b-pdt").disabled = false; $("b-pdt").textContent = "Calcular 621 y 617"; }
+  finally { botones.forEach((b) => { b.disabled = false; }); if (boton) boton.textContent = texto; }
 });
 
+const r0 = () => pdtActual?.resultado || {};
 async function abrirPDT(id) {
+  pdtEnviando = false;
   try { pdtActual = await api(`/api/pdt/declaraciones/${id}`); }
   catch (err) { $("pdt-detalle").innerHTML = `<p class="mensaje-error">${esc(err.message)}</p><p><a href="#pdt">Volver a las declaraciones</a></p>`; return; }
   pintarPDT();
@@ -224,27 +286,54 @@ function pintarPDT() {
   const puedeRevisar = revisaPDT() && d.estado === "en_revision" && d.preparado_por !== yo.id;
   const alertas = r.alertas.filter((a) => pdtFiltro === "todas" || (a.nivel !== "info" && !a.decision));
   const saldoIgv = res.saldo_a_favor_igv > 0;
+  const alcance = d.alcance || "ambos", con621 = alcance !== "617", con617 = alcance !== "621";
   $("pdt-detalle").innerHTML = `
     <p><a href="#pdt">← Todas las declaraciones</a></p>
     <header class="pdt-cabecera">
       <div>
         <h1>${esc(d.razon_social || "Contribuyente")} <small>RUC ${esc(d.ruc)}</small></h1>
         <p class="pdt-meta"><span class="estado ${ESTADO_CLASE[d.estado] || ""}">${esc(d.estado_nombre)}</span>
-          Periodo <b>${esc(d.periodo)}</b> · Versión ${d.version} · ${esc(d.tipo_declaracion)} · Régimen ${esc(r.regimen)}
+          <b>${esc(d.alcance_nombre || "621 y 617")}</b> · Periodo <b>${esc(d.periodo)}</b> · Versión ${d.version} · ${esc(d.tipo_declaracion)} · Régimen ${esc(r.regimen)}
           · Preparó ${esc(d.preparado_nombre || "—")}${d.revisado_nombre ? ` · Revisó ${esc(d.revisado_nombre)}` : ""}</p>
       </div>
       <div class="pdt-botones">
-        <button type="button" class="boton-secundario" id="b-pdt-excel">Descargar Excel</button>
+        <button type="button" class="boton-secundario" id="b-pdt-llenada" title="Las hojas Formulario 621 y 617 llenadas con estas cifras, listas para copiar en SUNAT">Descargar declaración llenada</button>
+        <button type="button" class="boton-secundario" id="b-pdt-excel">Papel de trabajo (Excel)</button>
         ${editable ? `<button type="button" class="boton-primario boton-auto" id="b-pdt-enviar" ${r.pendientes ? "disabled" : ""}>Enviar a revisión</button>` : ""}
       </div>
     </header>
+    ${r.veredicto && r.veredicto.estado !== "calculada" ? `<div class="banner-veredicto ${VEREDICTO[r.veredicto.estado]?.clase || ""}">
+      <strong>${esc(VEREDICTO[r.veredicto.estado]?.texto || "")}</strong><span>${esc(r.veredicto.texto)}</span>
+      ${r.veredicto.comparadas ? (d.confirmacion && d.confirmacion.fecha ? `<p class="confirmacion-hecha">${d.confirmacion.acierto ? "✓ TributIA acertó" : "✗ TributIA se equivocó"}, según ${esc(d.confirmacion.usuario)} (${fecha(d.confirmacion.fecha)})${d.confirmacion.comentario ? `: ${esc(d.confirmacion.comentario)}` : "."}
+          <button type="button" class="enlace-boton" id="b-reconfirmar">Cambiar</button></p>` : `
+        <div class="confirmar-resultado">
+          <span>¿TributIA acertó con este resultado? <small>(se usa para medir su avance)</small></span>
+          <input id="conf-comentario" maxlength="2000" placeholder="Comentario (obligatorio si se equivocó)">
+          <button type="button" class="boton-secundario" data-acierto="si">Sí, acertó</button>
+          <button type="button" class="boton-secundario" data-acierto="no">No, se equivocó</button>
+          <p class="mensaje-error" id="error-confirmar" role="alert" hidden></p>
+        </div>`) : ""}</div>` : ""}
+    ${editable && pdtEnviando && !r.pendientes ? `
+      <div class="tarjeta autorrevision" id="caja-autorrevision">
+        <h2>Autorrevisión antes de enviar</h2>
+        <p>Así se evitan las observaciones más comunes. ${r.veredicto && r.veredicto.comparadas ? `Resultado de TributIA: <b>${esc(VEREDICTO[r.veredicto.estado]?.texto || "")}</b>.` : ""}
+          ${r.alertas.some((a) => a.codigo === "DECL") ? ` Hay ${r.alertas.filter((a) => a.codigo === "DECL").length} casilla(s) declaradas distinto de lo que sale de los papeles de trabajo: lo recomendable es <b>presentar la declaración llenada por TributIA</b>.` : ""}</p>
+        <label class="casilla"><input type="checkbox" data-auto="alertas"> Revisé cada alerta decidida y su sustento.</label>
+        <label class="casilla"><input type="checkbox" data-auto="cifras"> Las cifras a presentar son las de la <button type="button" class="enlace-boton" id="b-pdt-llenada-2">declaración llenada por TributIA</button> (o coinciden con ella).</label>
+        <label class="casilla"><input type="checkbox" data-auto="saldos"> Revisé los saldos del mes anterior, el coeficiente de Renta y los pagos previos.</label>
+        <p class="mensaje-error" id="error-autorrevision" role="alert" hidden></p>
+        <div class="acciones-caso"><button type="button" class="boton-primario boton-auto" id="b-confirmar-envio">Confirmar y enviar a revisión</button>
+          <button type="button" class="boton-secundario" id="b-cancelar-envio">Cancelar</button></div>
+      </div>` : ""}
     ${editable && r.pendientes ? `<p class="aviso">Faltan decidir <b>${r.pendientes}</b> alerta(s) antes de enviar a revisión${r.bloqueantes ? `; ${r.bloqueantes} detienen una cifra` : ""}.</p>` : ""}
-    ${d.estado === "observada" && d.nota_revision ? `<p class="aviso"><b>Observación del revisor:</b> ${esc(d.nota_revision)}</p>` : ""}
+    ${d.estado === "observada" && d.nota_revision ? `<p class="aviso"><b>Observación del revisor${d.categoria_observacion ? ` (${esc(d.categoria_observacion)})` : ""}:</b> ${esc(d.nota_revision)}</p>` : ""}
     ${d.estado === "aprobada" ? `<p class="aviso aviso-ok">Aprobada el ${fecha(d.aprobado_en)} por ${esc(d.revisado_nombre)}${d.nota_revision ? `: ${esc(d.nota_revision)}` : "."} Ya no se puede modificar; una corrección se sube como versión nueva.</p>` : ""}
     ${d.estado === "reemplazada" ? `<p class="aviso">Esta versión fue reemplazada por otra más reciente del mismo periodo.</p>` : ""}
     ${puedeRevisar ? `
       <div class="tarjeta revision">
         <h2>Revisión</h2>
+        <div class="campo"><label for="rev-categoria">Tipo de observación <small>(obligatorio para observar)</small></label>
+          <select id="rev-categoria"><option value="">Elige…</option>${CATEGORIAS_OBS.map((c) => `<option>${esc(c)}</option>`).join("")}</select></div>
         <div class="campo"><label for="rev-comentario">Comentario <small>(obligatorio para observar)</small></label><textarea id="rev-comentario" rows="2" maxlength="2000"></textarea></div>
         <p class="mensaje-error" id="error-revision" role="alert" hidden></p>
         <div class="acciones-caso"><button type="button" class="boton-primario boton-auto" id="b-aprobar">Aprobar</button>
@@ -253,9 +342,9 @@ function pintarPDT() {
     ${revisaPDT() && d.estado === "en_revision" && d.preparado_por === yo.id ? `<p class="aviso">Tú preparaste esta declaración: debe aprobarla otra persona.</p>` : ""}
 
     <div class="cifras">
-      <div class="cifra-panel"><strong>${soles(saldoIgv ? res.saldo_a_favor_igv : res.igv_a_pagar)}</strong><span>${saldoIgv ? "Saldo a favor de IGV" : "IGV a pagar (189)"}</span></div>
-      <div class="cifra-panel"><strong>${soles(res.renta_a_pagar)}</strong><span>Renta a pagar (307)</span></div>
-      <div class="cifra-panel"><strong>${soles(res.f617_a_pagar)}</strong><span>617 a pagar</span></div>
+      ${con621 ? `<div class="cifra-panel"><strong>${soles(saldoIgv ? res.saldo_a_favor_igv : res.igv_a_pagar)}</strong><span>${saldoIgv ? "Saldo a favor de IGV" : "IGV a pagar (189)"}</span></div>
+      <div class="cifra-panel"><strong>${soles(res.renta_a_pagar)}</strong><span>Renta a pagar (307)</span></div>` : ""}
+      ${con617 ? `<div class="cifra-panel"><strong>${soles(res.f617_a_pagar)}</strong><span>617 a pagar</span></div>` : ""}
       <div class="cifra-panel"><strong>${r.pendientes}</strong><span>Alertas por decidir</span></div>
     </div>
     ${d.avisos.length ? `<details class="pdt-avisos"><summary>Lo que se leyó de los archivos</summary><ul>${d.avisos.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></details>` : ""}
@@ -268,16 +357,22 @@ function pintarPDT() {
     <div id="lista-alertas">${alertas.map((a) => tarjetaAlerta(a, editable)).join("") ||
       `<p class="vacio-panel">${r.alertas.length ? "No quedan alertas por decidir." : "Sin alertas: todas las cifras pasaron las validaciones."}</p>`}</div>
 
-    <h2 class="subtitulo">Formulario 621</h2>
-    ${tabla621(r.filas_621)}
+    ${con621 ? `<h2 class="subtitulo">Formulario 621</h2>
+    ${tabla621(r.filas_621)}` : ""}
 
-    <h2 class="subtitulo">Formulario 617</h2>
-    ${tabla617(r.formulario_617)}
+    ${con617 ? `<h2 class="subtitulo">Formulario 617</h2>
+    ${tabla617(r.formulario_617)}` : ""}
 
-    ${r.cuadres.length ? `<h2 class="subtitulo">Cuadre con el PDT presentado</h2>
-      <div class="tabla-envoltura"><table class="tabla-panel"><thead><tr><th>Concepto</th><th class="num">Calculado</th><th class="num">Presentado</th><th class="num">Diferencia</th></tr></thead>
-      <tbody>${r.cuadres.map((c) => `<tr><td>${esc(c.concepto)}</td><td class="num">${soles(c.calculado)}</td><td class="num">${soles(c.presentado)}</td>
-        <td class="num ${Math.abs(c.diferencia) > 1 ? "diferencia" : ""}">${soles(c.diferencia)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${r.cuadres.length ? `<h2 class="subtitulo">${r.cuadres[0].casilla ? "Comparación con la declaración preparada" : "Cuadre con el PDT presentado"}</h2>
+      ${r.cuadres[0].casilla ? `<div class="filtro-alertas" role="group" aria-label="Filtro de la comparación">
+        <button type="button" data-comp="errores" aria-pressed="${pdtComp === "errores"}">Solo diferencias (${r.cuadres.filter((c) => c.error).length})</button>
+        <button type="button" data-comp="todas" aria-pressed="${pdtComp === "todas"}">Todas las casillas (${r.cuadres.length})</button></div>` : ""}
+      <div class="tabla-envoltura"><table class="tabla-panel"><thead><tr><th>Concepto</th><th class="num">Calculado</th><th class="num">Declarado</th><th class="num">Diferencia</th><th>Resultado</th></tr></thead>
+      <tbody>${r.cuadres.filter((c) => !c.casilla || pdtComp === "todas" || c.error).map((c) => {
+        const error = c.error ?? Math.abs(c.diferencia) > 1;
+        return `<tr class="${error ? "" : "cero"}"><td>${esc(c.concepto)}${c.origen && error ? `<br><small>${esc(c.origen)}</small>` : ""}</td><td class="num">${soles(c.calculado)}</td><td class="num">${soles(c.presentado)}</td>
+        <td class="num ${error ? "diferencia" : ""}">${soles(c.diferencia)}</td><td>${!error ? "Coincide" : c.consecuencia ? "Arrastra otra diferencia" : "<b>Error</b>"}</td></tr>`; }).join("") ||
+        `<tr><td colspan="5">Todas las casillas coinciden.</td></tr>`}</tbody></table></div>` : ""}
 
     <h2 class="subtitulo">Pasa al mes siguiente</h2>
     <ul class="lista-simple">
@@ -348,19 +443,45 @@ $("pdt-detalle").addEventListener("click", async (e) => {
   if (!d) return;
   const f = e.target.closest("[data-filtro]");
   if (f) { pdtFiltro = f.dataset.filtro; pintarPDT(); return; }
-  if (e.target.id === "b-pdt-excel") return descargar(`/api/pdt/declaraciones/${d.id}/excel`, `PDT_621_617_${d.ruc}_${d.periodo}_v${d.version}.xlsx`);
+  if (e.target.id === "b-reconfirmar") { pdtActual.confirmacion = {}; pintarPDT(); return; }
+  const conf = e.target.closest("[data-acierto]");
+  if (conf) {
+    try {
+      pdtActual = await enviarJSON(`/api/pdt/declaraciones/${d.id}/confirmar`, { acierto: conf.dataset.acierto === "si", comentario: $("conf-comentario").value });
+      pintarPDT();
+    } catch (err) { mostrar($("error-confirmar"), err.message); }
+    return;
+  }
+  const comp = e.target.closest("[data-comp]");
+  if (comp) { pdtComp = comp.dataset.comp; pintarPDT(); return; }
+  if (e.target.id === "b-pdt-llenada" || e.target.id === "b-pdt-llenada-2") {
+    if (r0().pendientes && !confirm(`Quedan ${r0().pendientes} alerta(s) por decidir: las cifras pueden cambiar cuando las decidas. ¿Descargar igual?`)) return;
+    return descargar(`/api/pdt/declaraciones/${d.id}/llenada`, `Declaracion_${d.ruc}_${d.periodo}_llenada_por_TributIA.xlsx`);
+  }
+  if (e.target.id === "b-cancelar-envio") { pdtEnviando = false; pintarPDT(); return; }
+  if (e.target.id === "b-pdt-excel") return descargar(`/api/pdt/declaraciones/${d.id}/excel`,
+    `PDT_${{ "621": "621", "617": "617" }[d.alcance] || "621_617"}_${d.ruc}_${d.periodo}_v${d.version}.xlsx`);
   const arch = e.target.closest("[data-archivo]");
   if (arch) return descargar(`/api/pdt/declaraciones/${d.id}/archivos/${arch.dataset.archivo}`, arch.dataset.nombre);
   const tarjeta = e.target.closest("[data-alerta]");
   try {
     if (e.target.id === "b-pdt-enviar") {
-      if (!confirm("¿Enviar esta declaración a revisión? Ya no podrás cambiar las decisiones salvo que el revisor la observe.")) return;
-      pdtActual = await enviarJSON(`/api/pdt/declaraciones/${d.id}/enviar`, {});
+      pdtEnviando = true; pintarPDT();
+      $("caja-autorrevision")?.scrollIntoView({ block: "center" });
+      return;
+    } else if (e.target.id === "b-confirmar-envio") {
+      const marcas = {};
+      document.querySelectorAll("[data-auto]").forEach((c) => { marcas[c.dataset.auto] = c.checked; });
+      if (!Object.values(marcas).every(Boolean)) { mostrar($("error-autorrevision"), "Marca las tres casillas: confirman que revisaste antes de enviar."); return; }
+      try { pdtActual = await enviarJSON(`/api/pdt/declaraciones/${d.id}/enviar`, marcas); }
+      catch (err) { mostrar($("error-autorrevision"), err.message); return; }
+      pdtEnviando = false;
     } else if (e.target.id === "b-aprobar" || e.target.id === "b-observar") {
       const aprobar = e.target.id === "b-aprobar";
       if (aprobar && !confirm("¿Aprobar la declaración? Quedará cerrada y sus saldos pasarán al mes siguiente.")) return;
       e.target.disabled = true;
-      pdtActual = await enviarJSON(`/api/pdt/declaraciones/${d.id}/${aprobar ? "aprobar" : "observar"}`, { comentario: $("rev-comentario").value });
+      pdtActual = await enviarJSON(`/api/pdt/declaraciones/${d.id}/${aprobar ? "aprobar" : "observar"}`,
+        { comentario: $("rev-comentario").value, categoria: $("rev-categoria").value });
     } else if (tarjeta && e.target.dataset.decision) {
       const sustento = tarjeta.querySelector("input[type=text]").value.trim();
       if (sustento.length < 5) { alert("Escribe el sustento de la decisión: queda en la bitácora."); tarjeta.querySelector("input[type=text]").focus(); return; }
@@ -460,7 +581,54 @@ $("b-siguiente").addEventListener("click", async () => {
 function barra(valor, clase) {
   return `<span class="barra"><span class="relleno ${clase}" style="width:${Math.max(0, Math.min(100, valor))}%"></span></span>`;
 }
+async function cargarAvancePDT() {
+  const d = await api("/api/pdt/avance");
+  const h = d.control.historial, u = h[0], rv = d.revisiones;
+  const actualizada = u && u.version_reglas === d.control.version_actual;
+  $("pdt-cifras").innerHTML = [
+    [u ? `${u.porcentaje} %` : "—", u ? `Prueba de control: ${u.aciertos} de ${u.total} pruebas` : "Prueba de control: aún no se corre"],
+    [rv.acierto != null ? `${rv.acierto} %` : "—", rv.confirmadas ? `Acierto confirmado por especialistas (${rv.aciertos} de ${rv.confirmadas})` : "Acierto confirmado por especialistas: sin confirmaciones aún"],
+    [rv.revisadas, "Declaraciones preparadas revisadas"],
+    [rv.por_estado.con_errores || 0, "Con errores detectados"],
+  ].map(([v, e]) => `<div class="cifra-panel"><strong>${esc(String(v))}</strong><span>${esc(e)}</span></div>`).join("") +
+    (u ? `<p class="nota-cifras">Última prueba: ${fecha(u.fecha)} · ${esc(u.origen)} · reglas ${esc(u.version_reglas)}${actualizada ? "" : " · <b>las reglas cambiaron desde entonces: córrela de nuevo</b>"}.</p>` : "");
+  const grupos = u ? `<div class="tabla-envoltura"><table class="tabla-panel"><thead><tr><th>Grupo de pruebas</th><th>Qué comprueba</th><th class="num">Aciertos</th><th></th></tr></thead><tbody>
+    ${u.grupos.map((g) => `<tr><td><b>${esc(g.nombre)}</b></td><td>${esc(g.descripcion)}</td><td class="num">${g.aciertos} de ${g.total}</td><td>${barra(100 * g.aciertos / (g.total || 1), "propio")}</td></tr>`).join("")}
+  </tbody></table></div>
+  ${u.fallas.length ? `<details class="pdt-avisos" open><summary>Pruebas que fallaron (${u.fallas.length})</summary><ul>${u.fallas.map((f) => `<li><b>${esc(f.grupo)}</b> · ${esc(f.prueba)}: ${esc(f.detalle)}</li>`).join("")}</ul></details>` : `<p class="aviso aviso-ok">Pasaron todas las pruebas de control.</p>`}` : "";
+  const historial = h.length ? `<h3>Historial de la prueba de control</h3><div class="tabla-envoltura"><table class="tabla-panel"><thead><tr><th>Fecha</th><th>Reglas</th><th>Cómo se corrió</th><th class="num">Aciertos</th><th class="num">%</th></tr></thead><tbody>
+    ${h.map((c) => `<tr><td>${fecha(c.fecha)}</td><td>${esc(c.version_reglas)}</td><td>${esc(c.origen)}</td><td class="num">${c.aciertos} de ${c.total}</td><td class="num"><b>${c.porcentaje}</b></td></tr>`).join("")}
+  </tbody></table></div>` : "";
+  const meses = rv.por_mes.length ? `<h3>Declaraciones reales por mes</h3><div class="tabla-envoltura"><table class="tabla-panel"><thead><tr><th>Mes</th><th class="num">Revisadas</th><th class="num">Con errores</th><th class="num">Confirmadas</th><th class="num">Acierto</th></tr></thead><tbody>
+    ${rv.por_mes.map((m) => `<tr><td>${esc(m.mes)}</td><td class="num">${m.revisadas}</td><td class="num">${m.con_errores}</td><td class="num">${m.confirmadas}</td><td class="num">${m.acierto != null ? `<b>${m.acierto} %</b>` : "—"}</td></tr>`).join("")}
+  </tbody></table></div>` : `<p class="vacio-panel">Aún no hay declaraciones preparadas revisadas. Súbelas en PDT 621 / 617 → Revisar declaraciones.</p>`;
+  const lista = (t, xs) => xs.length ? `<div><h3>${t}</h3><ul class="lista-simple">${xs.map((x) => `<li>${esc(x.nombre)}: <b>${x.n}</b></li>`).join("")}</ul></div>` : "";
+  const fallos = rv.fallos.length ? `<h3>Dónde se equivocó según los especialistas</h3><ul class="lista-simple">${rv.fallos.map((f) => `<li><a href="#pdt/${f.id}">${esc(f.periodo)}</a> · ${esc(f.usuario)}: ${esc(f.comentario)}</li>`).join("")}</ul>` : "";
+  const o = d.observaciones;
+  const obs = `<h3>Observaciones del revisor</h3>
+    <div class="cifras cifras-chicas">
+      <div class="cifra-panel"><strong>${o.tasa_primera != null ? `${o.tasa_primera} %` : "—"}</strong><span>Aprobadas a la primera (${o.aprobadas_primera} de ${o.aprobadas})</span></div>
+      <div class="cifra-panel"><strong>${o.total}</strong><span>Observaciones en total</span></div>
+      <div class="cifra-panel"><strong>${o.observadas}</strong><span>Declaraciones observadas al menos una vez (de ${o.enviadas} enviadas)</span></div>
+    </div>
+    ${o.por_mes.length ? `<div class="tabla-envoltura"><table class="tabla-panel"><thead><tr><th>Mes</th><th class="num">Envíos a revisión</th><th class="num">Observaciones</th><th class="num">Aprobadas</th></tr></thead><tbody>
+      ${o.por_mes.map((m) => `<tr><td>${esc(m.mes)}</td><td class="num">${m.envios}</td><td class="num">${m.observaciones}</td><td class="num">${m.aprobadas}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${lista("Qué se observa más", o.por_categoria) || `<p class="vacio-panel">Aún no hay observaciones del revisor.</p>`}`;
+  $("pdt-avance").innerHTML = grupos + meses + obs + `<div class="dos-columnas">${lista("Casillas mal declaradas más frecuentes", d.casillas_frecuentes)}${lista("Hallazgos más frecuentes", d.hallazgos_frecuentes)}</div>` + fallos + historial;
+}
+
+$("b-control").addEventListener("click", async () => {
+  $("b-control").disabled = true; $("control-estado").textContent = "Corriendo la prueba…";
+  try {
+    const r = await enviarJSON("/api/pdt/control", {});
+    $("control-estado").textContent = `Listo: ${r.aciertos} de ${r.total} (${r.porcentaje} %).`;
+    await cargarAvancePDT();
+  } catch (err) { $("control-estado").textContent = err.message; }
+  finally { $("b-control").disabled = false; }
+});
+
 cargadores.avance = async () => {
+  cargarAvancePDT().catch((err) => { $("pdt-avance").innerHTML = `<p class="mensaje-error">${esc(err.message)}</p>`; });
   const d = await api("/api/panel/tablero");
   const t = d.totales;
   $("cifras").innerHTML = [
@@ -595,6 +763,7 @@ api("/api/estado").then((d) => {
     document.querySelector(".panel-cabecera strong").textContent = "Panel del revisor";
   }
   $("form-pdt").hidden = !preparaPDT();
+  $("form-revisar").hidden = !preparaPDT();
   ir();
   if (!esRevisor() && location.hash.slice(1) !== "evaluar") api("/api/panel/evaluar").then((p) => pintarPendientes(p.pendientes)).catch(() => {});
   if (!location.hash.startsWith("#pdt")) api("/api/pdt/declaraciones").then((d) => contarPDT(d.declaraciones)).catch(() => {});
